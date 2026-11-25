@@ -22,6 +22,7 @@ import javafx.util.Duration;
 import l1c.AppConstants;
 import l1c.HistoryManager;
 import l1c.RunYBase;
+import l1c.UiFactory;
 
 /**
  * Инструмент «Формирование идентификатора».
@@ -93,18 +94,18 @@ public final class IdentifierDialog {
         phraseField.textProperty().addListener(restartDebounce);
         prefixField.getEditor().textProperty().addListener(restartDebounce);
 
-        Button pasteButton = new Button("📋");
-        pasteButton.setPrefWidth(36);
-        pasteButton.setStyle("-fx-background-color: " + AppConstants.COLOR_BUTTON_SMALL_BG
-                + "; -fx-border-color: " + AppConstants.COLOR_BUTTON_BORDER
-                + "; -fx-border-width: 1px; -fx-border-radius: 3px; -fx-background-radius: 3px;");
-        pasteButton.setOnAction(e -> {
-            Clipboard clipboard = Clipboard.getSystemClipboard();
-            String text = clipboard.getString();
-            if (text != null && !text.isBlank()) {
+        // Вставка текста из буфера обмена в поле фразы
+        Runnable pasteFromClipboard = () -> {
+            String text = readClipboardText(0);
+            if (text != null) {
                 phraseField.setText(text);
             }
-        });
+        };
+
+        // Малая кнопка-иконка у поля фразы (стиль централизован в UiFactory)
+        Button pasteButton = UiFactory.createSmall("📋");
+        pasteButton.setTooltip(owner.createTooltip("Вставить текст из буфера обмена"));
+        pasteButton.setOnAction(e -> pasteFromClipboard.run());
 
         HBox.setHgrow(phraseField, Priority.ALWAYS);
         HBox phraseBox = new HBox(6, phraseField, pasteButton);
@@ -113,6 +114,14 @@ public final class IdentifierDialog {
         VBox content = new VBox(8, prefixLabel, prefixField, phraseLabel, phraseBox, resultLabel, resultField);
         content.setPadding(new Insets(10));
         dialog.getDialogPane().setContent(content);
+
+        // При открытии формы подставляем текст из буфера обмена (до 100 символов).
+        // Установка текста до показа диалога: listener запускает debounce-таймер,
+        // и идентификатор формируется сразу после открытия формы.
+        String clipText = readClipboardText(100);
+        if (clipText != null) {
+            phraseField.setText(clipText);
+        }
 
         Platform.runLater(phraseField::requestFocus);
 
@@ -135,6 +144,35 @@ public final class IdentifierDialog {
             }
             // Если result == closeButtonType, просто закрываем диалог
         });
+    }
+
+    /**
+     * Читает текст из системного буфера обмена.
+     *
+     * @param maxLength максимальная допустимая длина текста после {@code trim()};
+     *                  {@code 0} или меньше означает «без ограничения»
+     * @return непустой текст буфера; {@code null}, если буфер не содержит строк,
+     *         пустой или не проходит проверку по длине
+     */
+    private static String readClipboardText(int maxLength) {
+        try {
+            Clipboard clipboard = Clipboard.getSystemClipboard();
+            if (!clipboard.hasString()) {
+                return null;
+            }
+            String text = clipboard.getString();
+            if (text == null || text.isBlank()) {
+                return null;
+            }
+            String trimmed = text.trim();
+            if (maxLength > 0 && trimmed.length() > maxLength) {
+                return null;
+            }
+            return trimmed;
+        } catch (IllegalStateException ex) {
+            // Буфер обмена недоступен (например, залочен другим процессом)
+            return null;
+        }
     }
 
     /**

@@ -23,6 +23,7 @@ import javafx.scene.control.Tooltip;
  *   <li>{@link #create(String)} — основная жёлтая кнопка с эффектами наведения и нажатия;</li>
  *   <li>{@link #createDialogButton(String)} — "нативная" кнопка диалогов (стиль Windows 11);</li>
  *   <li>{@link #createFlat(String)} — плоская кнопка;</li>
+ *   <li>{@link #createSmall(String)} — малая кнопка-иконка у поля ввода;</li>
   *   <li>{@link #createEllipsis(boolean)} — прозрачная кнопка «…» внутри поля вывода;</li>
  *   <li>{@link #createHelp()} — круглая кнопка-справка "?";</li>
  *   <li>{@link #createBadge(String, String, String)} — стилизованная метка-бейдж.</li>
@@ -48,6 +49,9 @@ public final class UiFactory {
 
     /** Единая минимальная ширина кнопок в диалогах, px */
     private static final double DIALOG_BUTTON_WIDTH = 100;
+
+    /** Ширина малой кнопки-иконки у поля ввода, px */
+    private static final double SMALL_BUTTON_WIDTH = 36;
 
     /** Скругление углов основной/плоской кнопки, px */
     private static final int CORNER_RADIUS = 3;
@@ -179,6 +183,31 @@ public final class UiFactory {
     public static Button createDialogConfirmButton(String text) {
         Button button = create(text, AppConstants.COLOR_BUTTON_BG);
         button.setMinWidth(DIALOG_BUTTON_WIDTH);
+        return button;
+    }
+
+    /**
+     * Создаёт малую кнопку-иконку, размещаемую рядом с полем ввода
+     * (например, кнопка вставки из буфера обмена в диалоге идентификатора).
+     *
+     * <p>Палитра: светлый фон {@link AppConstants#COLOR_BUTTON_SMALL_BG}
+     * и рамка {@link AppConstants#COLOR_BUTTON_BORDER}, скругление {@code 3px} —
+     * тот же стиль, что у полей ввода.
+     *
+     * @param text надпись/иконка кнопки
+     * @return стилизованная кнопка фиксированной ширины
+     */
+    public static Button createSmall(String text) {
+        Button button = new Button(text);
+        button.setPrefWidth(SMALL_BUTTON_WIDTH);
+        button.setStyle(String.format("""
+                -fx-background-color: %s;
+                -fx-border-color: %s;
+                -fx-border-width: 1px;
+                -fx-border-radius: %dpx;
+                -fx-background-radius: %dpx""",
+                AppConstants.COLOR_BUTTON_SMALL_BG, AppConstants.COLOR_BUTTON_BORDER,
+                CORNER_RADIUS, CORNER_RADIUS));
         return button;
     }
 
