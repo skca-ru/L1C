@@ -437,13 +437,22 @@ public class RunYBase extends Application {
         } else {
             for (HistoryManager.CommandEntry entry : history) {
                 String cmd = entry.command;
-                Label commandLabel = new Label(cmd.length() > 120 ? cmd.substring(0, 117) + "..." : cmd);
-                commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: transparent;");
-                commandLabel.setTooltip(new Tooltip(cmd));
+                boolean favorite = entry.favorite;
+                String comment = entry.comment != null ? entry.comment.trim() : "";
+                String text = cmd.length() > 120 ? cmd.substring(0, 117) + "..." : cmd;
+                if (favorite) {
+                    text = "★ " + text;
+                }
+                Label commandLabel = new Label(text);
+                String baseStyle = "-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5;";
+                String normalBg = favorite ? "-fx-background-color: " + AppConstants.COLOR_HIGHLIGHT_BG + ";" : "-fx-background-color: transparent;";
+                commandLabel.setStyle(baseStyle + normalBg);
+                commandLabel.setTooltip(new Tooltip(favorite && !comment.isEmpty() ? comment + "\n" + cmd : cmd));
 
                 final String fullCommand = cmd;
-                commandLabel.setOnMouseEntered(e -> commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: #E8E0D0;"));
-                commandLabel.setOnMouseExited(e -> commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: transparent;"));
+                final String hoverBg = "-fx-background-color: #E8E0D0;";
+                commandLabel.setOnMouseEntered(e -> commandLabel.setStyle(baseStyle + hoverBg));
+                commandLabel.setOnMouseExited(e -> commandLabel.setStyle(baseStyle + normalBg));
                 commandLabel.setOnMouseClicked(e -> {
                     textArea.setText(fullCommand);
                     popup.hide();

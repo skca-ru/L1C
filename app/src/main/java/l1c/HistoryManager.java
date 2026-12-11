@@ -41,7 +41,12 @@ public class HistoryManager {
         public final String command;
         public final long lastUsed;
         public final String runMode;  // Режим запуска: "Конфигуратор", "Тонкий клиент", "Толстый клиент (Управляемое)" и т.д.
-        
+
+        /** Признак избранной команды: такие команды всегда первыми в списке и не удаляются автоматически */
+        public boolean favorite;
+        /** Комментарий пользователя к избранной команде (например, назначение команды запуска) */
+        public String comment;
+
         public CommandEntry(String command, long lastUsed) {
             this(command, lastUsed, "");
         }
@@ -50,6 +55,12 @@ public class HistoryManager {
             this.command = command;
             this.lastUsed = lastUsed;
             this.runMode = runMode != null ? runMode : "";
+        }
+
+        public CommandEntry(String command, long lastUsed, String runMode, boolean favorite, String comment) {
+            this(command, lastUsed, runMode);
+            this.favorite = favorite;
+            this.comment = comment != null ? comment : "";
         }
         
         @Override
@@ -122,6 +133,8 @@ public class HistoryManager {
 
     /**
      * Добавить команду в историю запусков для платформы.
+     * Если команда уже есть — обновляется время использования и режим запуска,
+     * при этом избранное состояние и комментарий сохраняются.
      */
     public void addCommandToHistory(String platform, String command, String runMode) {
         if (command == null || command.trim().isEmpty()) return;
@@ -132,21 +145,119 @@ public class HistoryManager {
         // Проверяем, есть ли уже такая команда
         for (int i = 0; i < commands.size(); i++) {
             if (commands.get(i).command.equals(value)) {
-                // Обновляем timestamp и перемещаем наверх
+                // Обновляем timestamp, сохраняем избранное и комментарий
                 commands.remove(i);
-                commands.add(0, new CommandEntry(value, now, runMode));
+                commands.add(new CommandEntry(value, now, runMode,
+                        isFavoriteCommand(commands, value), getFavoriteComment(commands, value)));
+                trimHistory(commands);
+                sortCommands(commands);
                 saveHistoryToXml();
                 return;
             }
         }
         
         // Если команды не было — добавляем новую
-        commands.add(0, new CommandEntry(value, now, runMode));
-        
-        while (commands.size() > MAX_HISTORY_SIZE) {
-            commands.remove(commands.size() - 1);
-        }
+        commands.add(new CommandEntry(value, now, runMode));
+        trimHistory(commands);
+        sortCommands(commands);
         saveHistoryToXml();
+    }
+
+    /**
+     * Отметить команду как избранную или снять отметку.
+     * Избранная команда перемещается в начало списка.
+     */
+    public void setFavorite(String platform, String command, boolean favorite) {
+        if (command == null || command.trim().isEmpty()) return;
+        ObservableList<CommandEntry> commands = getCommandHistoryList(platform);
+        for (int i = 0; i < commands.size(); i++) {
+            CommandEntry entry = commands.get(i);
+            if (entry.command.equals(command.trim())) {
+                entry.favorite = favorite;
+                commands.remove(i);
+                commands.add(entry);
+                sortCommands(commands);
+                saveHistoryToXml();
+                return;
+            }
+        }
+    }
+
+    /**
+     * Сохранить комментарий к избранной команде.
+     */
+    public void setFavoriteComment(String platform, String command, String comment) {
+        if (command == null) return;
+        ObservableList<CommandEntry> commands = getCommandHistoryList(platform);
+        for (CommandEntry entry : commands) {
+            if (entry.command.equals(command.trim())) {
+                entry.comment = comment != null ? comment.trim() : "";
+                saveHistoryToXml();
+                return;
+            }
+        }
+    }
+
+    /**
+     * Проверить, находится ли команда в избранном.
+     */
+    public boolean isFavorite(String platform, String command) {
+        if (command == null) return false;
+        for (CommandEntry entry : getCommandHistoryList(platform)) {
+            if (entry.command.equals(command.trim())) {
+                return entry.favorite;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Сортировка истории команд: избранное — в начале списка,
+     * внутри групп — по убыванию времени последнего использования.
+     */
+    private static void sortCommands(List<CommandEntry> commands) {
+        commands.sort(Comparator
+                .comparing((CommandEntry e) -> !e.favorite)
+                .thenComparing(Comparator.comparingLong((CommandEntry e) -> e.lastUsed).reversed()));
+    }
+
+    /**
+     * Обрезка истории до MAX_HISTORY_SIZE.
+     * Избранные команды автоматически не удаляются.
+     */
+    private static void trimHistory(ObservableList<CommandEntry> commands) {
+        while (commands.size() > MAX_HISTORY_SIZE) {
+            int removeIndex = -1;
+            for (int i = commands.size() - 1; i >= 0; i--) {
+                if (!commands.get(i).favorite) {
+                    removeIndex = i;
+                    break;
+                }
+            }
+            if (removeIndex < 0) {
+                // Все команды в избранном — историю не обрезаем
+                return;
+            }
+            commands.remove(removeIndex);
+        }
+    }
+
+    private static boolean isFavoriteCommand(List<CommandEntry> commands, String command) {
+        for (CommandEntry entry : commands) {
+            if (entry.command.equals(command)) {
+                return entry.favorite;
+            }
+        }
+        return false;
+    }
+
+    private static String getFavoriteComment(List<CommandEntry> commands, String command) {
+        for (CommandEntry entry : commands) {
+            if (entry.command.equals(command)) {
+                return entry.comment;
+            }
+        }
+        return "";
     }
     
     /**
@@ -349,24 +460,34 @@ public class HistoryManager {
                 
                 // Загружаем режим запуска из атрибута runMode
                 String runMode = commandElem.getAttribute("runMode");
-                
+
+                // Загружаем признаки избранного и комментарий
+                boolean favorite = "true".equalsIgnoreCase(commandElem.getAttribute("favorite"));
+                String comment = commandElem.getAttribute("comment");
+
                 // Проверяем дубликаты (по команде, берём первый с наибольшим timestamp)
                 boolean alreadyAdded = false;
                 for (CommandEntry entry : list) {
                     if (entry.command.equals(command)) {
                         if (lastUsed > entry.lastUsed) {
-                            // Заменяем на более свежий
+                            // Заменяем на более свежий, сохраняя избранное и комментарий
                             list.remove(entry);
-                            list.add(new CommandEntry(command, lastUsed, runMode));
+                            list.add(new CommandEntry(command, lastUsed, runMode,
+                                    favorite || entry.favorite,
+                                    !comment.isEmpty() ? comment : entry.comment));
+                        } else if (favorite || !comment.isEmpty()) {
+                            entry.favorite = entry.favorite || favorite;
+                            if (!comment.isEmpty()) entry.comment = comment;
                         }
                         alreadyAdded = true;
                         break;
                     }
                 }
                 if (!alreadyAdded) {
-                    list.add(new CommandEntry(command, lastUsed, runMode));
+                    list.add(new CommandEntry(command, lastUsed, runMode, favorite, comment));
                 }
             }
+            sortCommands(list);
         } catch (ParserConfigurationException | SAXException | IOException e) {
             System.err.println("Ошибка загрузки истории команд.");
             e.printStackTrace();
@@ -484,6 +605,12 @@ public class HistoryManager {
                     commandElem.setAttribute("lastUsed", String.valueOf(entry.lastUsed));
                     if (entry.runMode != null && !entry.runMode.isEmpty()) {
                         commandElem.setAttribute("runMode", entry.runMode);
+                    }
+                    if (entry.favorite) {
+                        commandElem.setAttribute("favorite", "true");
+                    }
+                    if (entry.comment != null && !entry.comment.isEmpty()) {
+                        commandElem.setAttribute("comment", entry.comment);
                     }
                     commandElem.setTextContent(entry.command);
                     commands.appendChild(commandElem);
