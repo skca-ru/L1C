@@ -24,18 +24,18 @@ import javafx.scene.layout.VBox;
 public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry> {
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy в HH:mm");
 
-    // Ширина фиксированных колонок: звезда 16 + комментарий 220 + база 180 + режим 160 + время 110
-    private static final double FIXED_COLUMNS_WIDTH = 16 + 220 + 180 + 160 + 110;
-    // Пространство между 6 элементами: 5 * 10
-    private static final double SPACING = 50;
+    // Ширина фиксированных колонок: звезда 16 + описание/база 220 + режим 160 + время 110
+    private static final double FIXED_COLUMNS_WIDTH = 16 + 220 + 160 + 110;
+    // Пространство между 5 элементами: 4 * 10
+    private static final double SPACING = 40;
     // Отступ контейнера 5 * 2 + отступ клетки ~6 * 2 + ширина полосы прокрутки ~14
     private static final double MARGIN_ALLOWANCE = 10 + 12 + 14;
 
     /** Ширина колонки со звёздочкой избранного, px */
     private static final double STAR_COLUMN_WIDTH = 16;
 
-    /** Ширина первой колонки с комментарием избранной команды, px */
-    private static final double COMMENT_COLUMN_WIDTH = 220;
+    /** Ширина первой колонки: описание избранной команды и имя базы, px */
+    private static final double INFO_COLUMN_WIDTH = 220;
 
     /** Заливка строки избранной команды */
     private static final String FAVORITE_ROW_BG = "#FFF6DC";
@@ -49,6 +49,7 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
     // @formatter:off
     private final HBox container      = new HBox(10);
     private final Label starLabel     = new Label();
+    private final VBox  infoBox       = new VBox(2);
     private final Label commentLabel  = new Label();
     private final Label baseNameLabel = new Label();
     private final Label commandLabel  = new Label();
@@ -64,15 +65,13 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
         starLabel.setMaxWidth(STAR_COLUMN_WIDTH);
         starLabel.setAlignment(Pos.CENTER);
 
-        // Комментарий избранной команды — первая колонка: по нему команду находят,
-        // не вчитываясь в строку запуска
-        commentLabel.setMinWidth(COMMENT_COLUMN_WIDTH);
-        commentLabel.setMaxWidth(COMMENT_COLUMN_WIDTH);
+        // Общая первая колонка: у избранной команды сверху описание (главная информация),
+        // под ним имя базы; у обычной команды — только имя базы.
         commentLabel.setWrapText(true);
-
-        baseNameLabel.setMinWidth(180);
-        baseNameLabel.setMaxWidth(180);
         baseNameLabel.setWrapText(true);
+        infoBox.getChildren().addAll(commentLabel, baseNameLabel);
+        infoBox.setMinWidth(INFO_COLUMN_WIDTH);
+        infoBox.setMaxWidth(INFO_COLUMN_WIDTH);
 
         timeLabel.setMinWidth(110);
         timeLabel.setMaxWidth(110);
@@ -85,7 +84,7 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
         commandBox.getChildren().add(commandLabel);
         HBox.setHgrow(commandBox, Priority.ALWAYS);
 
-        container.getChildren().addAll(starLabel, commentLabel, baseNameLabel, modeLabel, commandBox, timeLabel);
+        container.getChildren().addAll(starLabel, infoBox, modeLabel, commandBox, timeLabel);
         container.setPadding(new Insets(5, 5, 5, 5));
 
         // Привязка ширины команды к ширине ListView — горизонтальной прокрутки нет
@@ -122,18 +121,19 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
         starLabel.setText(favorite ? "★" : "");
         starLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + AppConstants.COLOR_ACCENT + ";");
 
-        // У избранной команды комментарий — главная информация: он показывается первым
-        // и крупным шрифтом, чтобы не приходилось вчитываться в саму команду запуска.
+        // У избранной команды описание — главная информация: оно показывается первым,
+        // крупным шрифтом, а имя базы — второй строкой. У обычной команды только имя базы.
         String comment = item.comment != null ? item.comment.trim() : "";
         boolean hasComment = favorite && !comment.isEmpty();
-        boolean showComment = favorite;
         commentLabel.setText(hasComment ? comment : NO_COMMENT_PLACEHOLDER);
-        commentLabel.setVisible(showComment);
-        commentLabel.setManaged(showComment);
+        commentLabel.setVisible(favorite);
+        commentLabel.setManaged(favorite);
 
         if (isSelected()) {
             container.setStyle("-fx-background-color: -fx-selection-bar;");
-            baseNameLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: white; -fx-alignment: center-left;");
+            baseNameLabel.setStyle(favorite
+                    ? "-fx-font-size: 11px; -fx-text-fill: #E8E8E8; -fx-alignment: center-left;"
+                    : "-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: white; -fx-alignment: center-left;");
             commandLabel.setStyle(favorite
                     ? "-fx-font-family: 'Consolas'; -fx-font-size: 11px; -fx-padding: 0; -fx-text-fill: #E8E8E8;"
                     : "-fx-font-family: 'Consolas'; -fx-font-size: 12px; -fx-padding: 2 0 2 0; -fx-text-fill: white;");
@@ -145,7 +145,7 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
             starLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: white;");
         } else if (favorite) {
             container.setStyle("-fx-background-color: " + FAVORITE_ROW_BG + ";");
-            baseNameLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #333333; -fx-alignment: center-left;");
+            baseNameLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #8A6A20; -fx-alignment: center-left;");
             commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 11px; -fx-padding: 0; -fx-text-fill: #8A8A8A;");
             commentLabel.setStyle(hasComment
                     ? "-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: " + FAVORITE_COMMENT_FG + ";"

@@ -49,18 +49,16 @@ public final class CommandHistoryDialog {
         hdrStar.setMinWidth(16); hdrStar.setMaxWidth(16);
         hdrStar.setAlignment(Pos.CENTER);
         hdrStar.setTooltip(owner.createTooltip("Избранные команды: всегда первыми в списке и не удаляются автоматически"));
-        Label hdrComment = new Label("Комментарий");
-        hdrComment.setMinWidth(220); hdrComment.setMaxWidth(220);
-        hdrComment.setTooltip(owner.createTooltip("Главная информация об избранной команде — по нему её находят, не вчитываясь в строку запуска"));
-        Label hdrBase = new Label("База");
-        hdrBase.setMinWidth(180); hdrBase.setMaxWidth(180);
+        Label hdrInfo = new Label("Описание / База");
+        hdrInfo.setMinWidth(220); hdrInfo.setMaxWidth(220);
+        hdrInfo.setTooltip(owner.createTooltip("У избранной команды описание — главная информация о том, что будет запущено; под ним имя базы"));
         Label hdrMode = new Label("Режим");
         hdrMode.setMinWidth(160); hdrMode.setMaxWidth(160);
         Label hdrCmd = new Label("Команда запуска");
         hdrCmd.setMaxWidth(500); HBox.setHgrow(hdrCmd, Priority.ALWAYS);
         Label hdrTime = new Label("Последний запуск");
         hdrTime.setMinWidth(110); hdrTime.setMaxWidth(110);
-        headerRow.getChildren().addAll(hdrStar, hdrComment, hdrBase, hdrMode, hdrCmd, hdrTime);
+        headerRow.getChildren().addAll(hdrStar, hdrInfo, hdrMode, hdrCmd, hdrTime);
 
         // ListView для отображения команд
         ListView<HistoryManager.CommandEntry> historyListView = new ListView<>(owner.getHistoryManager().getCommandHistoryList(platform));
