@@ -2,7 +2,7 @@ package l1c;
 
 import java.io.*;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
+
 import java.nio.file.*;
 import java.util.*;
 import javafx.scene.control.*;
@@ -39,6 +39,9 @@ import l1c.dialogs.IdentifierDialog;
 import l1c.dialogs.NoteDialog;
 import l1c.dialogs.SavedUsersDialog;
 import l1c.dialogs.UserCredentialsDialog;
+import l1c.service.CommandParser;
+import l1c.service.CredentialsClipboardCodec;
+import l1c.service.ExternalToolLauncher;
 
 public class RunYBase extends Application {
 
@@ -72,7 +75,6 @@ public class RunYBase extends Application {
     private CredentialsManager credentialsManager;
 
     private Button userCredentialsButton;
-    private static final String CREDENTIALS_CLIPBOARD_PREFIX = "L1C_CREDENTIALS_V1:";
 
     // Кнопка «Сформировать»: её попап содержит динамические пункты с пользователями адреса
     private SplitMenuButton generateMenuButton;
@@ -283,7 +285,7 @@ public class RunYBase extends Application {
             return;
         }
         ClipboardContent clipboardContent = new ClipboardContent();
-        clipboardContent.putString(serializeCredentials(cred));
+        clipboardContent.putString(CredentialsClipboardCodec.serializeCredentials(cred));
         Clipboard.getSystemClipboard().setContent(clipboardContent);
         showAutoClosingAlert("Учётные данные скопированы в буфер обмена для адреса:\n" + address,
                 "Копирование", 3);
@@ -298,7 +300,8 @@ public class RunYBase extends Application {
             showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для вставки учётных данных!");
             return;
         }
-        UserCredentials copiedCredentials = deserializeCredentials(Clipboard.getSystemClipboard().getString());
+        UserCredentials copiedCredentials = CredentialsClipboardCodec
+                .deserializeCredentials(Clipboard.getSystemClipboard().getString());
         if (copiedCredentials == null) {
             showAlert(Alert.AlertType.WARNING, "Предупреждение",
                     "В буфере обмена нет учётных данных, скопированных из программы!");
@@ -318,34 +321,6 @@ public class RunYBase extends Application {
         credentialsManager.setMainUser(address, copiedCredentials.getUsername());
         updateUserButtonState();
         showAutoClosingAlert("Учётные данные вставлены для адреса:\n" + address, "Вставка", 3);
-    }
-
-    private String serializeCredentials(UserCredentials credentials) {
-        Base64.Encoder encoder = Base64.getEncoder();
-        return CREDENTIALS_CLIPBOARD_PREFIX
-                + encoder.encodeToString(credentials.getUsername().getBytes(StandardCharsets.UTF_8))
-                + ":"
-                + encoder.encodeToString(credentials.getPassword().getBytes(StandardCharsets.UTF_8));
-    }
-
-    private UserCredentials deserializeCredentials(String clipboardText) {
-        if (clipboardText == null || !clipboardText.startsWith(CREDENTIALS_CLIPBOARD_PREFIX)) {
-            return null;
-        }
-
-        String[] parts = clipboardText.substring(CREDENTIALS_CLIPBOARD_PREFIX.length()).split(":", -1);
-        if (parts.length != 2) {
-            return null;
-        }
-
-        try {
-            Base64.Decoder decoder = Base64.getDecoder();
-            String username = new String(decoder.decode(parts[0]), StandardCharsets.UTF_8);
-            String password = new String(decoder.decode(parts[1]), StandardCharsets.UTF_8);
-            return username.isEmpty() ? null : new UserCredentials(username, password);
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     private Button createFlatButton(String text) {
@@ -407,7 +382,7 @@ public class RunYBase extends Application {
         runButton.setMaxWidth(80);
         runButton.setOnAction(e -> {
             String command = textArea.getText();
-            String runMode = getRunModeFromCommand(command);
+            String runMode = CommandParser.getRunModeFromCommand(command);
             historyManager.addCommandToHistory(platform, command, runMode);
             runCommand(command, platform);
         });
@@ -1274,7 +1249,7 @@ public class RunYBase extends Application {
      */
     private void launchMsSqlAdminTool() {
         try {
-            String ssmsPath = findSsmsPath();
+            String ssmsPath = ExternalToolLauncher.findSsmsPath();
             if (ssmsPath != null) {
                 List<String> command = new ArrayList<>();
                 command.add(ssmsPath);
@@ -1287,91 +1262,6 @@ public class RunYBase extends Application {
         } catch (Exception e) {
             showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка запуска утилиты администрирования MS SQL:\n" + e.getMessage());
-        }
-    }
-
-    /**
-     * Ищет Ssms.exe в типовых местах установки SSMS. Обходятся оба каталога
-     * Program Files; внутри каталога сначала берутся версии с большим номером.
-     * Возвращает путь к первой найденной программе или null.
-     */
-    private String findSsmsPath() {
-        for (String root : new String[] { "C:\\Program Files", "C:\\Program Files (x86)" }) {
-            List<File> sqlDirs = new ArrayList<>();
-            File[] dirs = new File(root).listFiles(File::isDirectory);
-            if (dirs != null) {
-                for (File dir : dirs) {
-                    if (dir.getName().toLowerCase(Locale.ROOT).startsWith("microsoft sql server")) {
-                        sqlDirs.add(dir);
-                    }
-                }
-            }
-            sqlDirs.sort(Comparator.comparingInt((File f) -> versionNumberFromName(f.getName())).reversed());
-            for (File dir : sqlDirs) {
-                String path = ssmsInDirectory(dir);
-                if (path != null) {
-                    return path;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Возвращает путь к Ssms.exe внутри каталога установки или null.
-     * Поддержаны две раскладки: современная
-     * &lt;каталог&gt;\Common7\IDE\Ssms.exe (SSMS 19 и новее) и старая
-     * &lt;каталог&gt;\&lt;версия&gt;\Tools\Binn\[ManagementStudio]Ssms.exe.
-     */
-    private String ssmsInDirectory(File installDir) {
-        File modern = new File(installDir, "Common7\\IDE\\Ssms.exe");
-        if (modern.isFile()) {
-            return modern.getAbsolutePath();
-        }
-
-        File[] versionDirs = installDir.listFiles(File::isDirectory);
-        if (versionDirs == null) {
-            return null;
-        }
-        Arrays.sort(versionDirs, Comparator.comparingInt((File f) -> versionNumberFromName(f.getName())).reversed());
-        for (File versionDir : versionDirs) {
-            File managementStudio = new File(versionDir, "Tools\\Binn\\ManagementStudio\\Ssms.exe");
-            if (managementStudio.isFile()) {
-                return managementStudio.getAbsolutePath();
-            }
-            File classic = new File(versionDir, "Tools\\Binn\\Ssms.exe");
-            if (classic.isFile()) {
-                return classic.getAbsolutePath();
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Первое число в имени каталога или файла (например,
-     * «Microsoft SQL Server Management Studio 22» → 22, «150» → 150,
-     * «SQLServerManager17.msc» → 17). Нужно, чтобы из нескольких установок
-     * выбрать самую новую. Если цифр нет — 0.
-     */
-    private int versionNumberFromName(String name) {
-        int start = -1;
-        for (int i = 0; i < name.length(); i++) {
-            if (Character.isDigit(name.charAt(i))) {
-                start = i;
-                break;
-            }
-        }
-        if (start < 0) {
-            return 0;
-        }
-        int end = start;
-        while (end < name.length() && Character.isDigit(name.charAt(end))) {
-            end++;
-        }
-        try {
-            return Integer.parseInt(name.substring(start, Math.min(end, start + 9)));
-        } catch (NumberFormatException e) {
-            return 0;
         }
     }
 
@@ -1694,142 +1584,6 @@ public class RunYBase extends Application {
     }
 
     /**
-     * Параметры командной строки 1С, после которых идёт значение.
-     * Значения пропускаются при разборе, чтобы имя базы, совпадающее
-     * с DESIGNER/ENTERPRISE, не было принято за режим запуска.
-     */
-    private static final java.util.Set<String> MODE_VALUE_PARAMS = new java.util.HashSet<>(
-            java.util.Arrays.asList("/IBCONNECTIONSTRING", "/IBNAME", "/N", "/P", "/EXECUTE",
-                    "/DRID", "/L", "/S", "/AP", "/OUT", "/DEBUG", "/FRATESTER"));
-
-    /**
-     * Определяет режим запуска по содержимому строки команды,
-     * а не по выбранным RadioButton-ам. Это гарантирует, что режим
-     * соответствует именно той команде, которая будет запущена
-     * (строка могла быть сформирована ранее или отредактирована вручную).
-     *
-     * @param command полная строка команды из поля вывода
-     * @return человекочитаемое название режима, либо "" если распознать не удалось
-     */
-    private String getRunModeFromCommand(String command) {
-        if (command == null || command.trim().isEmpty())
-            return "";
-
-        List<String> args = CommandBuilder.parse(command);
-        String mode = "";
-        boolean runOrdinary = false;
-        boolean runManaged = false;
-        boolean updateCfg = false;
-
-        // args.get(0) — путь к 1cestart.exe, режим ищется после него
-        for (int i = 1; i < args.size(); i++) {
-            String token = args.get(i).toUpperCase();
-            if (MODE_VALUE_PARAMS.contains(token)) {
-                i++; // пропускаем значение параметра
-                continue;
-            }
-            if (token.equals("DESIGNER"))
-                mode = "DESIGNER";
-            else if (token.equals("ENTERPRISE"))
-                mode = "ENTERPRISE";
-            else if (token.startsWith("/RUNMODEORDINARYAPPLICATION"))
-                runOrdinary = true;
-            else if (token.startsWith("/RUNMODEMANAGEDAPPLICATION"))
-                runManaged = true;
-            else if (token.startsWith("/UPDATEDBCFG"))
-                updateCfg = true;
-        }
-
-        if (updateCfg)
-            return "Обновление конфигурации";
-        if ("DESIGNER".equals(mode))
-            return "Конфигуратор";
-        if ("ENTERPRISE".equals(mode)) {
-            if (runOrdinary)
-                return "Толстый клиент (Обычное)";
-            if (runManaged)
-                return "Толстый клиент (Управляемое)";
-            return "Тонкий клиент";
-        }
-        return "";
-    }
-
-    /**
-     * Извлекает адрес базы из строки команды запуска.
-     * Ищет параметры /IBConnectionString, /F, /S, /IBName.
-     */
-    private String extractBaseFromCommand(String command) {
-        if (command == null || command.trim().isEmpty())
-            return "";
-
-        // /IBConnectionString "Srvr=""server"";Ref=""base"""
-        String conn = extractQuotedAfter(command, "/IBConnectionString");
-        if (conn != null)
-            return conn;
-
-        // /F "каталог"
-        String f = extractQuotedAfter(command, "/F");
-        if (f != null)
-            return "/F " + CommandBuilder.quoted(f);
-
-        // /S "сервер\база"
-        String s = extractQuotedAfter(command, "/S");
-        if (s != null)
-            return "/S " + CommandBuilder.quoted(s);
-
-        // /IBName "ИмяБазы"
-        String ibName = extractQuotedAfter(command, "/IBName");
-        if (ibName != null)
-            return ibName;
-
-        return "";
-    }
-
-    /**
-     * Извлекает значение параметра в кавычках из строки команды.
-     * Поддерживает экранирование кавычек через "" (двойная кавычка внутри строки).
-     *
-     * @return значение без внешних кавычек (с восстановленными ""), или null если параметр не найден
-     */
-    private String extractQuotedAfter(String command, String param) {
-        String lower = command.toLowerCase(Locale.ROOT);
-        String paramLower = param.toLowerCase(Locale.ROOT);
-        int idx = 0;
-        while (true) {
-            int pos = lower.indexOf(paramLower, idx);
-            if (pos < 0)
-                return null;
-            // Проверяем, что это целый параметр (перед ним пробел или начало строки)
-            if (pos == 0 || Character.isWhitespace(command.charAt(pos - 1))) {
-                int after = pos + param.length();
-                // Пропускаем пробелы
-                while (after < command.length() && Character.isWhitespace(command.charAt(after)))
-                    after++;
-                if (after < command.length() && command.charAt(after) == '"') {
-                    int i = after + 1;
-                    StringBuilder val = new StringBuilder();
-                    while (i < command.length()) {
-                        char c = command.charAt(i);
-                        if (c == '"') {
-                            if (i + 1 < command.length() && command.charAt(i + 1) == '"') {
-                                val.append('"');
-                                i += 2;
-                            } else {
-                                return val.toString();
-                            }
-                        } else {
-                            val.append(c);
-                            i++;
-                        }
-                    }
-                    return val.toString();
-                }
-            }
-            idx = pos + 1;
-        }
-    }
-
-    /**
      * Обновляет заголовок блока команд — извлекает базу и режим из строки команды.
      * Если команда пуста — возвращается исходный заголовок без сведений о базе и режиме.
      */
@@ -1843,10 +1597,10 @@ public class RunYBase extends Application {
         String base = "";
         String mode = "";
         if (command != null && !command.trim().isEmpty()) {
-            base = extractBaseFromCommand(command);
+            base = CommandParser.extractBaseFromCommand(command);
             if (base.isEmpty())
                 base = getCurrentAddress();
-            mode = getRunModeFromCommand(command);
+            mode = CommandParser.getRunModeFromCommand(command);
             if (mode.isEmpty())
                 mode = AppConstants.MODE_NOT_SPECIFIED;
         }
@@ -1873,7 +1627,7 @@ public class RunYBase extends Application {
             return;
         }
         // Режим определяется по самой команде, а не по выбранным радиокнопкам
-        String mode = getRunModeFromCommand(command);
+        String mode = CommandParser.getRunModeFromCommand(command);
         if (mode.isEmpty())
             mode = "Клиент 1С";
         if (SHOW_DEBUG_PANEL && debugArea != null) {
