@@ -43,7 +43,7 @@ public final class DatabaseSelectionDialog {
             }
 
             if (baseEntries.isEmpty()) {
-                RunYBase.showAlert(Alert.AlertType.INFORMATION, "Список баз", "Нет зарегистрированных баз 1С");
+                owner.getNotificationService().showAlert(Alert.AlertType.INFORMATION, "Список баз", "Нет зарегистрированных баз 1С");
                 return;
             }
 
@@ -96,7 +96,7 @@ public final class DatabaseSelectionDialog {
             dialog.showAndWait();
 
         } catch (Exception e) {
-            RunYBase.showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка при чтении списка баз:\n" + e.getMessage());
+            owner.getNotificationService().showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка при чтении списка баз:\n" + e.getMessage());
             e.printStackTrace();
         }
     }

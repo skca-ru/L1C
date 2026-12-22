@@ -38,13 +38,13 @@ public final class SavedUsersDialog {
     public static void show(RunYBase owner) {
         String address = owner.getCurrentAddress();
         if (address.isEmpty()) {
-            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
+            owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
             return;
         }
 
         List<SavedUserEntry> savedUsers = collectSavedUsers(owner, address);
         if (savedUsers.isEmpty()) {
-            RunYBase.showAlert(Alert.AlertType.INFORMATION, "Сохранённые пользователи",
+            owner.getNotificationService().showAlert(Alert.AlertType.INFORMATION, "Сохранённые пользователи",
                     "Нет ни одних сохранённых учётных данных!");
             return;
         }
@@ -133,7 +133,7 @@ public final class SavedUsersDialog {
     private static void applySavedUser(RunYBase owner, ListView<SavedUserEntry> listView, Stage dialog, String address) {
         SavedUserEntry selected = listView.getSelectionModel().getSelectedItem();
         if (selected == null) {
-            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите пользователя из списка!");
+            owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите пользователя из списка!");
             return;
         }
         owner.getCredentialsManager().put(address, new UserCredentials(selected.username, selected.password));
@@ -141,7 +141,7 @@ public final class SavedUsersDialog {
         owner.getCredentialsManager().setMainUser(address, selected.username);
         owner.updateUserButtonState();
         dialog.close();
-        owner.showAutoClosingAlert("Пользователь '" + selected.username + "' сохранён для адреса:\n" + address,
+        owner.getNotificationService().showAutoClosingAlert("Пользователь '" + selected.username + "' сохранён для адреса:\n" + address,
                 "Успешно", 3);
     }
 }

@@ -65,7 +65,7 @@ public final class UserCredentialsDialog {
     public static void show(RunYBase owner) {
         String address = owner.getCurrentAddress();
         if (address.isEmpty()) {
-            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
+            owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
             return;
         }
 
@@ -106,17 +106,17 @@ public final class UserCredentialsDialog {
 
                 if (!username.isEmpty()) {
                     owner.getCredentialsManager().putMainUser(address, new UserCredentials(username, password, true));
-                    owner.showAutoClosingAlert("Учётные данные сохранены для адреса:\n" + address,
+                    owner.getNotificationService().showAutoClosingAlert("Учётные данные сохранены для адреса:\n" + address,
                             "Пользователь: " + username, 3);
                 } else if (mainUser != null) {
                     // Пустое имя — удаляем главного пользователя. Пока у базы есть другие
                     // пользователи, главный не удаляется: нужно сначала сделать главным другого.
                     boolean removed = owner.getCredentialsManager().removeUser(address, mainUser.getUsername());
                     if (removed) {
-                        RunYBase.showAlert(Alert.AlertType.INFORMATION, "Удалено",
+                        owner.getNotificationService().showAlert(Alert.AlertType.INFORMATION, "Удалено",
                                 "Учётные данные удалены для адреса:\n" + address);
                     } else {
-                        RunYBase.showAlert(Alert.AlertType.WARNING, "Удаление запрещено",
+                        owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Удаление запрещено",
                                 String.format(RunYBaseHelpTexts.WARNING_MAIN_USER_IN_USE, mainUser.getUsername()));
                     }
                 }
@@ -191,7 +191,7 @@ public final class UserCredentialsDialog {
     public static void showManager(RunYBase owner) {
         String address = owner.getCurrentAddress();
         if (address.isEmpty()) {
-            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
+            owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
             return;
         }
 
@@ -268,7 +268,7 @@ public final class UserCredentialsDialog {
         editButton.setOnAction(e -> {
             UserCredentials sel = listView.getSelectionModel().getSelectedItem();
             if (sel == null) {
-                RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите пользователя для редактирования!");
+                owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите пользователя для редактирования!");
                 return;
             }
             openEditDialog(owner, listView, sel, dialog);
@@ -364,7 +364,7 @@ public final class UserCredentialsDialog {
                 String username = existing != null ? existing.getUsername() : getUserName(nameBox);
 
                 if (username.isEmpty()) {
-                    RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Введите имя пользователя!");
+                    owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Введите имя пользователя!");
                     return;
                 }
 

@@ -24,7 +24,7 @@ public final class NoteDialog {
     public static void show(RunYBase owner) {
         String address = owner.getCurrentAddress();
         if (address.isEmpty()) {
-            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
+            owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Сначала введите адрес базы данных!");
             return;
         }
 
@@ -72,16 +72,16 @@ public final class NoteDialog {
                 owner.updateBaseInfoDisplay(address);
 
                 if (note.trim().isEmpty()) {
-                    RunYBase.showAlert(Alert.AlertType.INFORMATION, "Удалено",
+                    owner.getNotificationService().showAlert(Alert.AlertType.INFORMATION, "Удалено",
                             "Заметка удалена для адреса:\n" + address);
                 } else {
-                    owner.showAutoClosingAlert("Заметка сохранена для адреса:\n" + address, "Успешно", 3);
+                    owner.getNotificationService().showAutoClosingAlert("Заметка сохранена для адреса:\n" + address, "Успешно", 3);
                 }
             } else if (result == clearButtonType) {
                 // Очищаем заметку (сохраняем пустую строку)
                 owner.getHistoryManager().saveNote(address, "");
                 owner.updateBaseInfoDisplay(address);
-                RunYBase.showAlert(Alert.AlertType.INFORMATION, "Удалено",
+                owner.getNotificationService().showAlert(Alert.AlertType.INFORMATION, "Удалено",
                         "Заметка удалена для адреса:\n" + address);
             }
             // Если result == cancelButtonType, ничего не делаем

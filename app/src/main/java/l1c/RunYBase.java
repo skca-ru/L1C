@@ -3,12 +3,10 @@ package l1c;
 import java.io.*;
 import java.net.URL;
 
-import java.nio.file.*;
 import java.util.*;
 import javafx.scene.control.*;
 import javafx.scene.control.Alert.AlertType;
 import javafx.stage.*;
-import javafx.util.Duration;
 import javafx.scene.input.*;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -30,8 +28,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 
 import l1c.dialogs.CommandHistoryDialog;
 import l1c.dialogs.DatabaseSelectionDialog;
@@ -42,6 +38,9 @@ import l1c.dialogs.UserCredentialsDialog;
 import l1c.service.CommandParser;
 import l1c.service.CredentialsClipboardCodec;
 import l1c.service.ExternalToolLauncher;
+import l1c.service.ProcessRunner;
+import l1c.ui.ClipboardService;
+import l1c.ui.NotificationService;
 
 public class RunYBase extends Application {
 
@@ -107,8 +106,19 @@ public class RunYBase extends Application {
     // Главное окно — владелец всплывающих уведомлений (Popup)
     private Stage mainStage;
 
-    // Последнее показанное уведомление, чтобы закрывать его перед новым
-    private Popup activePopup;
+    // Сервисы уведомлений и буфера обмена (состояние живёт в экземплярах)
+    private final NotificationService notificationService = new NotificationService();
+    private final ClipboardService clipboardService = new ClipboardService(notificationService);
+
+    /** Сервис показов уведомлений (Alert и автозакрывающиеся popup). */
+    public NotificationService getNotificationService() {
+        return notificationService;
+    }
+
+    /** Сервис копирования в буфер обмена с подтверждением. */
+    public ClipboardService getClipboardService() {
+        return clipboardService;
+    }
 
     public static void main(String[] args) {
         launch(args);
@@ -172,6 +182,8 @@ public class RunYBase extends Application {
         primaryStage.setScene(scene);
         primaryStage.show();
         mainStage = primaryStage;
+        notificationService.setDefaultOwner(mainStage);
+
 
         installStandardEditContextMenu(addressComboBox.getEditor());
         installStandardEditContextMenu(outputArea);
@@ -204,7 +216,7 @@ public class RunYBase extends Application {
     private void addCurrentAddressToDatabaseList() {
         String address = getCurrentAddress();
         if (address.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для добавления!");
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для добавления!");
             return;
         }
 
@@ -213,7 +225,7 @@ public class RunYBase extends Application {
             List<BaseEntry> existing = DatabaseListService.loadAndSortDatabases();
             for (BaseEntry entry : existing) {
                 if (entry.connect != null && entry.connect.equals(address)) {
-                    showAlert(Alert.AlertType.INFORMATION, "Информация",
+                    notificationService.showAlert(Alert.AlertType.INFORMATION, "Информация",
                             "Этот адрес уже есть в списке баз под именем:\n" + entry.name);
                     return;
                 }
@@ -231,15 +243,15 @@ public class RunYBase extends Application {
                 DatabaseListService.addDatabaseEntry(address, name);
                 // Обновляем карту для подсказок
                 registeredAddressMap.put(address, name);
-                showAlert(Alert.AlertType.INFORMATION, "Успешно",
+                notificationService.showAlert(Alert.AlertType.INFORMATION, "Успешно",
                         "База '" + name + "' добавлена в список!\n" +
                                 "Адрес: " + address);
             } else {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
                         "Имя не введено, добавление отменено.");
             }
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка",
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка при добавлении в список баз:\n" + e.getMessage());
             e.printStackTrace();
         }
@@ -257,13 +269,13 @@ public class RunYBase extends Application {
                     registeredAddressMap.put(entry.connect, entry.name);
                 }
             }
-            showAutoClosingAlert(
+            notificationService.showAutoClosingAlert(
                     """
                             Список баз обновлён.
                             Загружено записей:""" + " " + baseEntries.size(),
                     "Обновление", 3);
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка",
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка при обновлении списка баз:\n" + e.getMessage());
             e.printStackTrace();
         }
@@ -276,18 +288,18 @@ public class RunYBase extends Application {
     private void copyCredentials() {
         String address = getCurrentAddress();
         if (address.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для копирования учётных данных!");
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для копирования учётных данных!");
             return;
         }
         UserCredentials cred = credentialsManager.getMain(address);
         if (cred == null || cred.getUsername().isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет сохранённых учётных данных для этого адреса!");
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет сохранённых учётных данных для этого адреса!");
             return;
         }
         ClipboardContent clipboardContent = new ClipboardContent();
         clipboardContent.putString(CredentialsClipboardCodec.serializeCredentials(cred));
         Clipboard.getSystemClipboard().setContent(clipboardContent);
-        showAutoClosingAlert("Учётные данные скопированы в буфер обмена для адреса:\n" + address,
+        notificationService.showAutoClosingAlert("Учётные данные скопированы в буфер обмена для адреса:\n" + address,
                 "Копирование", 3);
     }
 
@@ -297,13 +309,13 @@ public class RunYBase extends Application {
     private void pasteCredentials() {
         String address = getCurrentAddress();
         if (address.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для вставки учётных данных!");
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Нет адреса для вставки учётных данных!");
             return;
         }
         UserCredentials copiedCredentials = CredentialsClipboardCodec
                 .deserializeCredentials(Clipboard.getSystemClipboard().getString());
         if (copiedCredentials == null) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение",
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
                     "В буфере обмена нет учётных данных, скопированных из программы!");
             return;
         }
@@ -320,7 +332,7 @@ public class RunYBase extends Application {
         // Вставленные данные становятся основным пользователем адреса (как раньше)
         credentialsManager.setMainUser(address, copiedCredentials.getUsername());
         updateUserButtonState();
-        showAutoClosingAlert("Учётные данные вставлены для адреса:\n" + address, "Вставка", 3);
+        notificationService.showAutoClosingAlert("Учётные данные вставлены для адреса:\n" + address, "Вставка", 3);
     }
 
     private Button createFlatButton(String text) {
@@ -373,7 +385,7 @@ public class RunYBase extends Application {
         copyButton.setPrefWidth(80);
         copyButton.setMaxWidth(80);
         copyButton.setTooltip(createTooltip("Копировать команду в буфер обмена"));
-        copyButton.setOnAction(e -> copyToClipboard(textArea.getText(),
+        copyButton.setOnAction(e -> clipboardService.copyToClipboard(textArea.getText(),
                 textArea.getScene() != null ? textArea.getScene().getWindow() : null));
 
         Button runButton = UiFactory.create("Run");
@@ -537,7 +549,7 @@ public class RunYBase extends Application {
 
         Button modeHelpButton = UiFactory.createHelp();
         modeHelpButton.setTooltip(createTooltip(RunYBaseHelpTexts.APP_MODE_INFO));
-        modeHelpButton.setOnAction(e -> showAlert(Alert.AlertType.INFORMATION, "Справка: режимы запуска",
+        modeHelpButton.setOnAction(e -> notificationService.showAlert(Alert.AlertType.INFORMATION, "Справка: режимы запуска",
                 RunYBaseHelpTexts.APP_MODE_INFO));
 
         modeRow.getChildren().addAll(modeLabel, designerRadio, thinRadio, thickManagedRadio, thickOrdinaryRadio, updateConfigRadio, modeHelpButton);
@@ -554,14 +566,14 @@ public class RunYBase extends Application {
         Button debugHelpButton = UiFactory.createHelp();
         debugHelpButton.setTooltip(createTooltip(RunYBaseHelpTexts.DEBUG_INFO));
         debugHelpButton.setOnAction(
-                e -> showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /Debug", RunYBaseHelpTexts.DEBUG_INFO));
+                e -> notificationService.showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /Debug", RunYBaseHelpTexts.DEBUG_INFO));
 
         priorityPlatformCheckbox = new CheckBox("Приоритет платформы");
         priorityPlatformCheckbox.setTooltip(createTooltip(RunYBaseHelpTexts.APP_ARCH_TOOLTIP));
 
         Button helpButton = UiFactory.createHelp();
         helpButton.setTooltip(createTooltip(RunYBaseHelpTexts.APP_ARCH_INFO));
-        helpButton.setOnAction(e -> showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /AppArch",
+        helpButton.setOnAction(e -> notificationService.showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /AppArch",
                 RunYBaseHelpTexts.APP_ARCH_INFO));
 
         clearCacheCheckbox = new CheckBox("Очистка кэша (/ClearCache)");
@@ -569,7 +581,7 @@ public class RunYBase extends Application {
 
         Button clearCacheHelpButton = UiFactory.createHelp();
         clearCacheHelpButton.setTooltip(createTooltip(RunYBaseHelpTexts.CLEAR_CACHE_INFO));
-        clearCacheHelpButton.setOnAction(e -> showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /ClearCache",
+        clearCacheHelpButton.setOnAction(e -> notificationService.showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /ClearCache",
                 RunYBaseHelpTexts.CLEAR_CACHE_INFO));
 
         executeProcessingCheckbox = new CheckBox("Внешняя обработка (/Execute)");
@@ -602,7 +614,7 @@ public class RunYBase extends Application {
 
         Button executeHelpButton = UiFactory.createHelp();
         executeHelpButton.setTooltip(createTooltip(RunYBaseHelpTexts.EXECUTE_PROCESSING_INFO));
-        executeHelpButton.setOnAction(e -> showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /Execute",
+        executeHelpButton.setOnAction(e -> notificationService.showAlert(Alert.AlertType.INFORMATION, "Справка: параметр /Execute",
                 RunYBaseHelpTexts.EXECUTE_PROCESSING_INFO));
 
         HBox debugOption = createHelpOption(debugModeCheckbox, debugProtocolCombo, debugHelpButton);
@@ -872,7 +884,7 @@ public class RunYBase extends Application {
                 if (extractedAddress != null) {
                     addressComboBox.getEditor().setText(extractedAddress);
                 } else {
-                    showAlert(Alert.AlertType.WARNING, "Предупреждение", "Не найден адрес базы 1С в буфере обмена!");
+                    notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Не найден адрес базы 1С в буфере обмена!");
                 }
             }
         });
@@ -889,7 +901,7 @@ public class RunYBase extends Application {
                     String connectionString = "File=\"" + escapedPath + "\"";
                     addressComboBox.getEditor().setText(connectionString);
                 } else {
-                    showAlert(AlertType.INFORMATION, "Внимание", "В буфере обмена не найден путь к каталогу!");
+                    notificationService.showAlert(AlertType.INFORMATION, "Внимание", "В буфере обмена не найден путь к каталогу!");
                 }
             }
         });
@@ -989,7 +1001,7 @@ public class RunYBase extends Application {
 
     /** Показывает окно "О программе". */
     private void showAboutDialog() {
-        showAlert(Alert.AlertType.INFORMATION, AppConstants.ABOUT_TITLE,
+        notificationService.showAlert(Alert.AlertType.INFORMATION, AppConstants.ABOUT_TITLE,
                 String.format(AppConstants.ABOUT_TEXT, AppConstants.VERSION));
     }
 
@@ -1133,14 +1145,14 @@ public class RunYBase extends Application {
     private void handleGenerateCommandWithUser(UserCredentials user, String unlockCode) {
         String text = getCurrentAddress();
         if (text.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
             return;
         }
 
         if (!designerRadio.isSelected() && executeProcessingCheckbox.isSelected()) {
             String processingPath = executeProcessingField.getText();
             if (processingPath == null || processingPath.trim().isEmpty()) {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение", "Укажите путь к внешней обработке (.epf/.erf)!");
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Укажите путь к внешней обработке (.epf/.erf)!");
                 return;
             }
             addProcessingToHistory(processingPath);
@@ -1213,32 +1225,19 @@ public class RunYBase extends Application {
      */
     private void launchStandard1CStart() {
         try {
-            List<String> paths = new ArrayList<>();
-            paths.add("C:\\Program Files\\1cv8\\common\\1cestart.exe");
-            paths.add("C:\\Program Files (x86)\\1cv8\\common\\1cestart.exe");
-
-            String foundPath = null;
-            for (String path : paths) {
-                if (Files.exists(Paths.get(path))) {
-                    foundPath = path;
-                    break;
-                }
-            }
-
+            String foundPath = ExternalToolLauncher.launchStandard1CStart();
             if (foundPath != null) {
-                ProcessBuilder pb = new ProcessBuilder(foundPath);
-                pb.start();
-                showAutoClosingAlert("Стандартный запуск 1С запущен!\nПуть: " + foundPath,
+                notificationService.showAutoClosingAlert("Стандартный запуск 1С запущен!\nПуть: " + foundPath,
                         "Запуск 1cestart", 3);
             } else {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение",
-                        "Не найден файл 1cestart.exe!\n\nОжидаемые пути:\n" +
-                                "C:\\Program Files\\1cv8\\common\\1cestart.exe\n" +
-                                "C:\\Program Files (x86)\\1cv8\\common\\1cestart.exe\n\n" +
-                                "Убедитесь, что 1С:Предприятие 8 установлена на компьютере.");
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                        "Не найден файл 1cestart.exe!\n\nОжидаемые пути:\n"
+                                + CommandBuilder.PATH_1CESTART_X64 + "\n"
+                                + CommandBuilder.PATH_1CESTART_X86 + "\n\n"
+                                + "Убедитесь, что 1С:Предприятие 8 установлена на компьютере.");
             }
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка",
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка запуска стандартного 1cestart.exe:\n" + e.getMessage());
         }
     }
@@ -1249,18 +1248,17 @@ public class RunYBase extends Application {
      */
     private void launchMsSqlAdminTool() {
         try {
-            String ssmsPath = ExternalToolLauncher.findSsmsPath();
+            String ssmsPath = ExternalToolLauncher.launchMsSqlAdminTool();
             if (ssmsPath != null) {
-                List<String> command = new ArrayList<>();
-                command.add(ssmsPath);
-                new ProcessBuilder(command).start();
-                showAutoClosingAlert("SQL Server Management Studio запущен!\nПуть: " + ssmsPath + "\n",
+                notificationService.showAutoClosingAlert("SQL Server Management Studio запущен!\nПуть: " + ssmsPath + "\n",
                         "Запуск SSMS", 3);
             } else {
-                showAlert(Alert.AlertType.ERROR, "Запуск SSMS", "Не найден путь!");
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                        "SQL Server Management Studio не найден.\n\n"
+                                + "Убедитесь, что SSMS установлен на компьютере.");
             }
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка",
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка запуска утилиты администрирования MS SQL:\n" + e.getMessage());
         }
     }
@@ -1296,7 +1294,7 @@ public class RunYBase extends Application {
                         for (BaseEntry base : baseEntries) {
                             if (base.connect != null && base.connect.equals(extractedAddress)) {
                                 addressControl.setAdressIB(base.name);
-                                showAlert(Alert.AlertType.INFORMATION, "Автовставка из буфера",
+                                notificationService.showAlert(Alert.AlertType.INFORMATION, "Автовставка из буфера",
                                         "Обнаружен адрес базы 1С в буфере обмена!\n\nАвтоматически вставлено:\n"
                                                 + extractedAddress +
                                                 "\n\nНайдена база: " + base.name);
@@ -1307,7 +1305,7 @@ public class RunYBase extends Application {
                         // Если не удалось загрузить список баз, просто вставляем адрес
                     }
 
-                    showAlert(Alert.AlertType.INFORMATION, "Автовставка из буфера",
+                    notificationService.showAlert(Alert.AlertType.INFORMATION, "Автовставка из буфера",
                             "Обнаружен адрес базы 1С в буфере обмена!\n\nАвтоматически вставлено:\n"
                                     + extractedAddress);
                     return;
@@ -1386,7 +1384,7 @@ public class RunYBase extends Application {
         dialog.showAndWait().ifPresent(code -> {
             String unlockCode = code == null ? "" : code.trim();
             if (unlockCode.isEmpty()) {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
                         RunYBaseHelpTexts.WARNING_EMPTY_UNLOCK_CODE);
                 return;
             }
@@ -1412,14 +1410,14 @@ public class RunYBase extends Application {
     private void handleGenerateCommand(boolean includeCredentials, String unlockCode) {
         String text = getCurrentAddress();
         if (text.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
             return;
         }
 
         if (!designerRadio.isSelected() && executeProcessingCheckbox.isSelected()) {
             String processingPath = executeProcessingField.getText();
             if (processingPath == null || processingPath.trim().isEmpty()) {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение", "Укажите путь к внешней обработке (.bfsl)!");
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Укажите путь к внешней обработке (.bfsl)!");
                 return;
             }
             addProcessingToHistory(processingPath);
@@ -1431,7 +1429,7 @@ public class RunYBase extends Application {
         // Если сохранённых данных нет — сообщим, что строка и так сформирована без них.
         if (!includeCredentials) {
             if (cred == null || cred.getUsername().isEmpty()) {
-                showAlert(Alert.AlertType.INFORMATION, "Информация",
+                notificationService.showAlert(Alert.AlertType.INFORMATION, "Информация",
                         String.format(RunYBaseHelpTexts.INFO_NO_USER_DATA, text));
             }
             cred = null;
@@ -1463,7 +1461,7 @@ public class RunYBase extends Application {
     private void handleGenerateByIB() {
         String baseAddress = getCurrentAddress();
         if (baseAddress.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", "Введите имя информационной базы!");
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Введите имя информационной базы!");
             return;
         }
 
@@ -1479,7 +1477,7 @@ public class RunYBase extends Application {
             }
 
             if (matches.isEmpty()) {
-                showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
                         "Информационная база с адресом «" + baseAddress + "» не найдена в списке!");
                 return;
             }
@@ -1492,7 +1490,7 @@ public class RunYBase extends Application {
                     msg.append("   Адрес: ").append(matches.get(i).connect).append("\n\n");
                 }
                 msg.append("Уточните имя базы или используйте адрес напрямую.");
-                showAlert(Alert.AlertType.ERROR, "Ошибка", msg.toString());
+                notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка", msg.toString());
                 return;
             }
 
@@ -1515,7 +1513,7 @@ public class RunYBase extends Application {
                 msg.append("   Адрес: ").append(sameNameBases.get(i).connect).append("\n\n");
             }
             msg.append("Запуск по /IBName невозможен: 1С выдаст ошибку при неоднозначном имени.");
-            showAlert(Alert.AlertType.INFORMATION, "Ошибка", msg.toString());
+            notificationService.showAlert(Alert.AlertType.INFORMATION, "Ошибка", msg.toString());
             //return;
         }
             // Имя базы найдено — формируем команду с /IBName
@@ -1535,10 +1533,10 @@ public class RunYBase extends Application {
             outputArea86.setText(cmd86);
             outputArea.setText(cmd64);
 
-            showAutoClosingAlert("Команда сформирована по имени базы «" + base.name + "»", "Готово", 2);
+            notificationService.showAutoClosingAlert("Команда сформирована по имени базы «" + base.name + "»", "Готово", 2);
 
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка",
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка",
                     "Ошибка при поиске базы:\n" + e.getMessage());
         }
     }
@@ -1551,13 +1549,13 @@ public class RunYBase extends Application {
     private void handleGenerateByShortAddress() {
         String text = getCurrentAddress();
         if (text.isEmpty()) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение", RunYBaseHelpTexts.WARNING_NO_ADDRESS);
             return;
         }
 
         String addressParam = CommandBuilder.shortAddressParam(text);
         if (addressParam == null) {
-            showAlert(Alert.AlertType.WARNING, "Предупреждение",
+            notificationService.showAlert(Alert.AlertType.WARNING, "Предупреждение",
                     AppConstants.SHORT_ADDRESS_NOT_RECOGNIZED_WARNING);
             return;
         }
@@ -1580,7 +1578,7 @@ public class RunYBase extends Application {
         outputArea86.setText(cmd86);
         outputArea.setText(cmd64);
 
-        showAutoClosingAlert("Адрес указан как «" + addressParam + "»", "Готово", 2);
+        notificationService.showAutoClosingAlert("Адрес указан как «" + addressParam + "»", "Готово", 2);
     }
 
     /**
@@ -1623,7 +1621,7 @@ public class RunYBase extends Application {
 
     private void runCommand(String command, String platform) {
         if (command == null || command.isEmpty()) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка", "Нет команды для запуска!");
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка", "Нет команды для запуска!");
             return;
         }
         // Режим определяется по самой команде, а не по выбранным радиокнопкам
@@ -1634,145 +1632,38 @@ public class RunYBase extends Application {
             debugArea.appendText("=== Запуск (" + platform + ") ===\nКоманда: " + command + "\n");
         }
         try {
-            // Команда отдаётся целиком в cmd.exe, а не списком разобранных аргументов:
-            // JDK не экранирует кавычки внутри аргумента, поэтому адрес базы
-            // дошёл бы до 1С без вложенных кавычек (см. CommandBuilder.toProcessCommand).
-            List<String> args = CommandBuilder.toProcessCommand(command);
-            ProcessBuilder pb = new ProcessBuilder(args);
-            pb.redirectErrorStream(true);
-            Process process = pb.start();
+            // Команда запускается через ProcessRunner: на Windows целиком в cmd.exe,
+            // иначе список аргументов (см. ProcessRunner.toProcessCommand).
+            ProcessRunner.RunResult result = ProcessRunner.run(command);
 
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            StringBuilder output = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null)
-                output.append(line).append("\n");
-
-            boolean finished = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS);
-
-            if (finished) {
-                int code = process.exitValue();
+            if (result.isFinished()) {
+                int code = result.getExitCode();
                 if (code == 0) {
                     if (SHOW_RUN_MESSAGE) {
-                        showAutoClosingAlert(
+                        notificationService.showAutoClosingAlert(
                                 mode + " успешно запущен!\nИнформационная база: " + getCurrentAddress() + "\nПлатформа: " + platform,
                                 "Запуск 1С", 5);
                     }
                 } else {
                     // Вывод процесса полезен: cmd.exe пишет в него текст ошибки,
                     // например когда путь к платформе указан неверно.
-                    String processOutput = output.toString().trim();
-                    showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка запуска " + mode + "!\nКод: " + code
+                    String processOutput = result.getOutput();
+                    notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка запуска " + mode + "!\nКод: " + code
                             + (processOutput.isEmpty() ? "" : "\n\nВывод процесса:\n" + processOutput));
                 }
             } else {
                 if (SHOW_RUN_MESSAGE) {
-                    showAutoClosingAlert(mode + " запущен (фоновый процесс).\nИнформационная база: " + getCurrentAddress(),
+                    notificationService.showAutoClosingAlert(mode + " запущен (фоновый процесс).\nИнформационная база: " + getCurrentAddress(),
                             "Запуск 1С", 5);
                 }
             }
             if (SHOW_DEBUG_PANEL && debugArea != null)
                 debugArea.appendText("=== Конец запуска ===\n\n");
         } catch (Exception e) {
-            showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка запуска: " + e.getMessage());
+            notificationService.showAlert(Alert.AlertType.ERROR, "Ошибка", "Ошибка запуска: " + e.getMessage());
             if (SHOW_DEBUG_PANEL && debugArea != null)
                 debugArea.appendText("Исключение: " + e + "\n");
         }
-    }
-
-    /**
-     * Показывает короткое уведомление в правом нижнем углу главного окна.
-     * Popup вместо Alert: уведомление немодальное, не перехватывает фокус
-     * и закрывается само по истечении delaySeconds (или по клику).
-     */
-    public void showAutoClosingAlert(String message, String title, int delaySeconds) {
-        showAutoClosingAlert(message, title, delaySeconds, null);
-    }
-
-    /**
-     * Показывает короткое уведомление в правом нижнем углу указанного окна.
-     * Нужно, когда действие выполнено из дочернего окна (например, копирование
-     * из окна истории) — иначе уведомление появляется за активным окном
-     * и пользователь не видит подтверждения.
-     *
-     * @param owner окно, относительно которого позиционируется уведомление;
-     *              null — главное окно приложения
-     */
-    public void showAutoClosingAlert(String message, String title, int delaySeconds, Window owner) {
-        Window anchor = (owner != null) ? owner : mainStage;
-        if (anchor == null) {
-            return;
-        }
-
-        // Прежнее уведомление скрываем, иначе они накладываются друг на друга
-        if (activePopup != null && activePopup.isShowing()) {
-            activePopup.hide();
-        }
-
-        Label titleLabel = new Label(title);
-        titleLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 12px; -fx-text-fill: " + AppConstants.COLOR_TEXT_FG + ";");
-
-        Label textLabel = new Label(message);
-        textLabel.setWrapText(true);
-        textLabel.setMaxWidth(420);
-        textLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + AppConstants.COLOR_TEXT_FG + ";");
-
-        Label countdownLabel = new Label();
-        countdownLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: " + AppConstants.COLOR_ACCENT + ";");
-
-        HBox header = new HBox(10, titleLabel, countdownLabel);
-        header.setAlignment(Pos.BASELINE_LEFT);
-
-        VBox content = new VBox(4, header, textLabel);
-        content.setPadding(new Insets(8, 12, 8, 12));
-        content.setStyle("-fx-background-color: " + AppConstants.COLOR_HIGHLIGHT_BG
-                + "; -fx-border-color: " + AppConstants.COLOR_BUTTON_BORDER
-                + "; -fx-border-radius: 4px; -fx-background-radius: 4px;");
-
-        Popup popup = new Popup();
-        popup.getContent().add(content);
-        // Клик по уведомлению закрывает его досрочно
-        content.setOnMouseClicked(e -> popup.hide());
-        activePopup = popup;
-
-        // #region Обратный отсчёт в заголовке: оставшиеся секунды до автозакрытия
-        final int[] remaining = {Math.max(1, delaySeconds)};
-        countdownLabel.setText("(" + remaining[0] + ")");
-
-        Timeline countdown = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
-            remaining[0]--;
-            if (remaining[0] <= 0) {
-                popup.hide();
-            } else {
-                countdownLabel.setText("(" + remaining[0] + ")");
-            }
-        }));
-        countdown.setCycleCount(remaining[0]);
-        // Останавливаем таймер, если уведомление закрыл пользователь (клик)
-        popup.setOnHidden(e -> {
-            countdown.stop();
-            if (activePopup == popup) {
-                activePopup = null;
-            }
-        });
-        // #endregion
-
-        // Размеры нужны до показа, иначе уведомление мелькнет в левом верхнем углу
-        content.applyCss();
-        content.autosize();
-
-        // Окно могло быть свёрнуто/не иметь размеров — берём координаты экрана
-        double anchorRight = anchor.getX() + Math.max(anchor.getWidth(), 0);
-        double anchorBottom = anchor.getY() + Math.max(anchor.getHeight(), 0);
-        if (anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
-            javafx.geometry.Rectangle2D vb = Screen.getPrimary().getVisualBounds();
-            anchorRight = vb.getMaxX();
-            anchorBottom = vb.getMaxY();
-        }
-        double x = anchorRight - content.getWidth() - 20;
-        double y = anchorBottom - content.getHeight() - 20;
-        popup.show(anchor, x, y);
-        countdown.play();
     }
 
     /**
@@ -1797,43 +1688,6 @@ public class RunYBase extends Application {
         menu.getItems().addAll(paste, cut, copy, new javafx.scene.control.SeparatorMenuItem(), selectAll);
         control.setContextMenu(menu);
     }
-
-    /**
-     * Копирует текст в буфер обмена, показывает подтверждение
-     * относительно главного окна.
-     */
-    private void copyToClipboard(String text) {
-        copyToClipboard(text, null);
-    }
-
-    /**
-     * Копирует текст в буфер обмена и показывает подтверждение
-     * относительно указанного окна.
-     *
-     * @param owner окно-владелец уведомления (null — главное окно)
-     */
-    public void copyToClipboard(String text, Window owner) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        try {
-            ClipboardContent content = new ClipboardContent();
-            content.putString(text);
-            Clipboard.getSystemClipboard().setContent(content);
-            showAutoClosingAlert("Скопировано в буфер обмена", "Копирование", 2, owner);
-        } catch (Exception e) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("Ошибка");
-            alert.setHeaderText(null);
-            alert.setContentText("Не удалось скопировать текст:\n" + e.getMessage());
-            Stage ownerStage = (owner instanceof Stage) ? (Stage) owner : mainStage;
-            if (ownerStage != null) {
-                alert.initOwner(ownerStage);
-            }
-            alert.showAndWait();
-        }
-    }
-
 
     // -----------------------------------------------------------------
     // Доступ для классов-диалогов
@@ -1871,23 +1725,6 @@ public class RunYBase extends Application {
         addressComboBox.setValue(connection);
         addressControl.setAdressIB(name);
         updateUserButtonState();
-    }
-
-    /**
-     * Показывает модальное окно. Безопасен для вызова из любого потока:
-     * если вызов пришёл не из потока JavaFX, окно ставится в очередь Platform.runLater.
-     */
-    public static void showAlert(Alert.AlertType type, String title, String message) {
-        if (!Platform.isFxApplicationThread()) {
-            Platform.runLater(() -> showAlert(type, title, message));
-            return;
-        }
-
-        Alert alert = new Alert(type);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
     }
 }
 

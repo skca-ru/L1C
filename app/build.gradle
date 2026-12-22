@@ -30,6 +30,7 @@ tasks.withType(JavaCompile) {
 }
 
 tasks.withType(Test) {
+    useJUnitPlatform()
     failOnNoDiscoveredTests = false
 }
 

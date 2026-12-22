@@ -66,9 +66,9 @@ public final class CommandHistoryDialog {
         copyButton.setOnAction(e -> {
             HistoryManager.CommandEntry selected = historyListView.getSelectionModel().getSelectedItem();
             if (selected != null && selected.command != null && !selected.command.isEmpty()) {
-                owner.copyToClipboard(selected.command, historyStage);
+                owner.getClipboardService().copyToClipboard(selected.command, historyStage);
             } else {
-                RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду для копирования!");
+                owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду для копирования!");
             }
         });
 
@@ -81,7 +81,7 @@ public final class CommandHistoryDialog {
                 textArea.setText(selected.command);
                 historyStage.close();
             } else {
-                RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду!");
+                owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду!");
             }
         });
 

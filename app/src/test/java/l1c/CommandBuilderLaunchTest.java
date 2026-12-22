@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
+import l1c.service.ProcessRunner;
+
 /**
  * Проверка запуска собранной команды: процесс должен получить ровно те аргументы,
  * которые {@link CommandBuilder#parse(String)} возвращает для этой строки.
@@ -52,12 +54,12 @@ class CommandBuilderLaunchTest {
         String command = "\"" + EXE_SAMPLE + "\" ENTERPRISE " + PARAMS;
 
         assertEquals(Arrays.asList("cmd.exe", "/c", "\"" + command + "\""),
-                CommandBuilder.toProcessCommand(command));
+                ProcessRunner.toProcessCommand(command));
     }
 
     /** Печатает аргументы дочернего процесса по одному на строку: arg[индекс]=значение. */
     private static List<String> run(String command) throws Exception {
-        Process process = new ProcessBuilder(CommandBuilder.toProcessCommand(command))
+        Process process = new ProcessBuilder(ProcessRunner.toProcessCommand(command))
                 .redirectErrorStream(true).start();
 
         List<String> lines = new ArrayList<>();

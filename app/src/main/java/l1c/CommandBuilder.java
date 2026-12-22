@@ -1,8 +1,6 @@
 package l1c;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -29,10 +27,6 @@ import java.util.regex.Pattern;
  * </pre>
  */
 public final class CommandBuilder {
-
-    /** true, если ОС Windows — определяет способ запуска собранной команды. */
-    public static final boolean IS_WINDOWS = System.getProperty("os.name", "")
-            .toLowerCase(Locale.ROOT).contains("win");
 
     /** Кавычка как символ токена командной строки. */
     private static final char QUOTE_CHAR = '"';
@@ -406,28 +400,6 @@ public final class CommandBuilder {
         if (token.length() > 0)
             args.add(token.toString());
         return args;
-    }
-
-    /**
-     * Аргументы для {@link ProcessBuilder}, которые запускают команду ровно так же,
-     * как её запуск из окна командной строки.
-     * <p>
-     * На Windows нельзя передавать разобранную команду списком аргументов: JDK
-     * оборачивает в кавычки только аргументы с пробелами и не экранирует кавычки
-     * внутри аргумента. Из-за этого адрес базы дошёл бы до 1С без кавычек внутри,
-     * а значение с пробелом распалось бы на два аргумента. Поэтому команда целиком
-     * передаётся cmd.exe — дочерний процесс получает ту же командную строку,
-     * которую видит пользователь в окне вывода.
-     * <p>
-     * Вне Windows командный интерпретатор не участвует, поэтому используются
-     * разобранные аргументы (см. {@link #parse(String)}).
-     */
-    public static List<String> toProcessCommand(String command) {
-        if (command == null || command.trim().isEmpty())
-            return Collections.emptyList();
-        if (IS_WINDOWS)
-            return Arrays.asList("cmd.exe", "/c", QUOTE + command + QUOTE);
-        return parse(command);
     }
 
     // #endregion

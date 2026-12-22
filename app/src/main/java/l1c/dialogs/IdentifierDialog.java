@@ -134,10 +134,10 @@ public final class IdentifierDialog {
             if (result == copyButtonType) {
                 String identifier = resultField.getText();
                 if (identifier.isEmpty()) {
-                    RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение",
+                    owner.getNotificationService().showAlert(Alert.AlertType.WARNING, "Предупреждение",
                             "Сначала введите фразу для формирования идентификатора.");
                 } else {
-                    owner.copyToClipboard(identifier,
+                    owner.getClipboardService().copyToClipboard(identifier,
                             dialog.getDialogPane().getScene() != null
                                     ? dialog.getDialogPane().getScene().getWindow() : null);
                 }

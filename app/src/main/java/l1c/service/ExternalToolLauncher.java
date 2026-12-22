@@ -1,19 +1,67 @@
 package l1c.service;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
+import l1c.CommandBuilder;
+
 /**
- * Поиск внешних утилит (SSMS) в типовых местах установки.
+ * Поиск и запуск внешних утилит (1cestart.exe, SSMS) в типовых местах установки.
  * Не зависит от JavaFX и UI-состояния, поэтому пригодна для unit-тестов.
  */
 public final class ExternalToolLauncher {
 
+    /** Типовые пути стандартной программы запуска 1С (1cestart.exe). */
+    private static final List<String> STARTER_PATHS = List.of(
+            CommandBuilder.PATH_1CESTART_X64,
+            CommandBuilder.PATH_1CESTART_X86);
+
     private ExternalToolLauncher() {
+    }
+
+    /**
+     * Ищет стандартную программу запуска 1С (1cestart.exe) в типовых местах
+     * установки и запускает её.
+     *
+     * @return путь к запущенной программе или null, если 1cestart.exe не найден
+     * @throws IOException если процесс не удалось запустить
+     */
+    public static String launchStandard1CStart() throws IOException {
+        String foundPath = null;
+        for (String path : STARTER_PATHS) {
+            if (Files.exists(Paths.get(path))) {
+                foundPath = path;
+                break;
+            }
+        }
+        if (foundPath == null) {
+            return null;
+        }
+        new ProcessBuilder(foundPath).start();
+        return foundPath;
+    }
+
+    /**
+     * Ищет SQL Server Management Studio (Ssms.exe) в типовых местах установки
+     * и запускает её.
+     *
+     * @return путь к запущенной программе или null, если SSMS не найден
+     * @throws IOException если процесс не удалось запустить
+     */
+    public static String launchMsSqlAdminTool() throws IOException {
+        String ssmsPath = findSsmsPath();
+        if (ssmsPath == null) {
+            return null;
+        }
+        new ProcessBuilder(List.of(ssmsPath)).start();
+        return ssmsPath;
     }
 
     /**
