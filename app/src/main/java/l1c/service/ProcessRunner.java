@@ -1,6 +1,7 @@
 package l1c.service;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.Arrays;
 import java.util.Collections;
@@ -25,6 +26,22 @@ public final class ProcessRunner {
 
     /** Сколько секунд ждать завершения процесса перед признанием его фоновым. */
     public static final int WAIT_TIMEOUT_SECONDS = 3;
+
+    /**
+     * Максимум символов вывода процесса, сохраняемых в результате. Для фонового
+     * процесса читалка продолжает читать поток (иначе переполнение pipe-буфера
+     * заблокировало бы сам процесс), но сверх лимита вывод отбрасывается —
+     * память ограничена, пока процесс жив.
+     */
+    private static final int MAX_OUTPUT_CHARS = 64 * 1024;
+
+    /**
+     * Сколько мс ждать завершения потока-читалки после завершения процесса.
+     * После закрытия процесса readLine() возвращает null сразу, так что секунды
+     * с запасом; по истечении результат используется как есть (StringBuffer
+     * синхронизирован, видимость гарантирована).
+     */
+    private static final long READER_JOIN_TIMEOUT_MILLIS = 1000;
 
     /** Кавычка для обрамления команды, отдаваемой cmd.exe целиком. */
     private static final String QUOTE = "\"";
@@ -88,9 +105,16 @@ public final class ProcessRunner {
     /**
      * Запускает команду и ждёт её завершения не более {@link #WAIT_TIMEOUT_SECONDS} секунд.
      * <p>
-     * Вывод процесса (stdout + stderr объединены) читается до закрытия потока, после
-     * чего ожидается завершение процесса. Вывод полезен: cmd.exe пишет в него текст
-     * ошибки, например когда путь к платформе указан неверно.
+     * Вывод процесса читается в отдельном daemon-потоке: если читать его в вызывающем
+     * потоке до {@code waitFor()}, поток блокируется до закрытия stdout (а это происходит
+     * лишь при завершении процесса), и таймаут никогда не срабатывает — GUI-поток
+     * «зависал» бы на всё время жизни долгоживущего процесса (например, клиента 1С).
+     * Если процесс не завершился за отведённое время, результат возвращается как
+     * {@code finished=false} без ожидания остатков вывода — такой процесс считается
+     * запущенным в фоне.
+     * <p>
+     * Вывод процесса полезен: cmd.exe пишет в него текст ошибки, например когда путь
+     * к платформе указан неверно.
      *
      * @param command полная строка команды (как в поле вывода)
      * @return результат запуска
@@ -101,16 +125,32 @@ public final class ProcessRunner {
         pb.redirectErrorStream(true);
         Process process = pb.start();
 
-        BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-        StringBuilder output = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null)
-            output.append(line).append("\n");
+        // Вывод читает отдельный daemon-поток: вызывающий поток не блокируется до EOF.
+        // StringBuffer вместо StringBuilder: читалка пишет из своего потока, а результат
+        // читается из вызывающего — синхронизация гарантирует видимость даже если
+        // join истёк по таймауту. Сверх MAX_OUTPUT_CHARS вывод отбрасывается, чтобы
+        // фоновый процесс не накапливал память неограниченно.
+        StringBuffer output = new StringBuffer();
+        Thread reader = new Thread(() -> {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    if (output.length() < MAX_OUTPUT_CHARS)
+                        output.append(line).append("\n");
+                }
+            } catch (IOException e) {
+                // Поток закрывается вместе с процессом — частичный вывод уже накоплен
+            }
+        }, "process-runner-output");
+        reader.setDaemon(true);
+        reader.start();
 
         boolean finished = process.waitFor(WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        if (finished) {
-            return new RunResult(true, process.exitValue(), output.toString().trim());
+        if (!finished) {
+            return new RunResult(false, 0, "");
         }
-        return new RunResult(false, 0, "");
+        // Процесс завершился: поток-читалка почти наверняка уже дочитала вывод
+        reader.join(READER_JOIN_TIMEOUT_MILLIS);
+        return new RunResult(true, process.exitValue(), output.toString().trim());
     }
 }

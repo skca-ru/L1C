@@ -1,6 +1,7 @@
 package l1c.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -18,7 +19,8 @@ import l1c.CommandBuilder;
 /**
  * Проверка запуска команд через {@link ProcessRunner}: разбор аргументов
  * {@link ProcessRunner#toProcessCommand(String)} и поведение {@link ProcessRunner#run(String)}
- * — успешный запуск с выводом и ненулевой код возврата.
+ * — успешный запуск с выводом, ненулевой код возврата и «фоновый» режим
+ * (процесс не завершился за таймаут — результат finished=false, вызывающий поток не блокируется).
  */
 class ProcessRunnerTest {
 
@@ -67,5 +69,37 @@ class ProcessRunnerTest {
         assertEquals(1, result.getExitCode());
         assertTrue(result.getOutput().contains("NoSuchClassMain"),
                 "в выводе должно быть имя класса: " + result.getOutput());
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    @DisplayName("Долгий процесс не блокирует вызывающий поток: finished=false, вывод пуст")
+    void longRunningProcessIsReportedAsBackground() throws Exception {
+        // ping -t — бесконечный пинг: процесс жив, пока жив тест.
+        // До исправления readLine() до EOF блокировал поток до закрытия stdout,
+        // и ветка «фоновый процесс» была недостижима.
+        long start = System.nanoTime();
+        ProcessRunner.RunResult result = ProcessRunner.run("ping -t 127.0.0.1");
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertFalse(result.isFinished(), "ping -t не должен успеть завершиться за таймаут");
+        assertEquals(0, result.getExitCode(), "для фонового процесса код возврата не определён");
+        assertEquals("", result.getOutput(), "вывод фонового процесса не ожидается");
+        // run() должен вернуть управление примерно за таймаут, а не ждать завершения процесса
+        assertTrue(elapsedMs < ProcessRunner.WAIT_TIMEOUT_SECONDS * 1000L + 2000,
+                "run() завис на " + elapsedMs + " мс");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    @DisplayName("Вне Windows фоновый режим проверяется через sleep")
+    void longRunningProcessIsReportedAsBackgroundUnix() throws Exception {
+        long start = System.nanoTime();
+        ProcessRunner.RunResult result = ProcessRunner.run("sleep 30");
+        long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+
+        assertFalse(result.isFinished(), "sleep 30 не должен успеть завершиться за таймаут");
+        assertTrue(elapsedMs < ProcessRunner.WAIT_TIMEOUT_SECONDS * 1000L + 2000,
+                "run() завис на " + elapsedMs + " мс");
     }
 }
