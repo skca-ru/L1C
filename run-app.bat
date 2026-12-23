@@ -5,8 +5,12 @@ echo   Построитель команды запуска 1С
 echo ============================================
 echo.
 
-REM Проверяем, есть ли JAR файл
-if not exist "app\build\libs\launcher1c-1.0.0.jar" (
+REM Имя JAR содержит версию — находим актуальный файл, не хардкодим его
+set "APP_JAR="
+for /f "delims=" %%f in ('dir /b /o-d "app\build\libs\launcher1c-*.jar" 2^>nul') do (
+    if not defined APP_JAR set "APP_JAR=app\build\libs\%%f"
+)
+if not defined APP_JAR (
     echo ОШИБКА: JAR файл не найден!
     echo Сначала выполните: ./gradlew.bat jar
     pause
@@ -48,7 +52,7 @@ if %JAVAFX_FOUND%==0 (
 echo Запуск приложения...
 echo.
 
-java --module-path "%JAVAFX_PATH%" --add-modules javafx.controls -jar "app\build\libs\launcher1c-1.0.0.jar"
+java --module-path "%JAVAFX_PATH%" --add-modules javafx.controls -jar "%APP_JAR%"
 
 if errorlevel 1 (
     echo.

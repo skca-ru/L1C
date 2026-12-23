@@ -90,3 +90,267 @@
     -fx-background-color: transparent;
     -fx-color: transparent;
 }
+
+/* ==================================================================
+ * Окно истории команд (CommandHistoryDialog) — нейтральная база,
+ * повышенный контраст. Фон: #FFFFFF, зебра: #FFFFFF / #F0F0EC,
+ * панели: #F5F5F2. Границы: #CFCFC9. Текст: #1A1A1A / #4A4A4A / #666666.
+ * Жёлтый 1С — точечно: полоска выбранной/комментария #C8A046 / #C9AE6E,
+ * hover #F6F1E0, иконки #C8A046 / #8A6A1A.
+ * Бейджи режимов — белый фон + заметная цветная граница + тёмный текст.
+ * ================================================================== */
+
+/* Фон окна диалога */
+.history-dialog-root {
+    -fx-background-color: #FFFFFF;
+}
+
+/* Верхняя панель фильтров */
+.history-toolbar {
+    -fx-background-color: #F5F5F2;
+    -fx-border-color: #CFCFC9;
+    -fx-border-width: 1px;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+    -fx-padding: 8 10 8 10;
+}
+
+/* Тонкий вертикальный разделитель групп фильтров */
+.history-toolbar-separator {
+    -fx-background-color: #CFCFC9;
+    -fx-min-width: 1px;
+    -fx-max-width: 1px;
+    -fx-min-height: 18px;
+    -fx-max-height: 18px;
+}
+
+/* Подписи фильтров в панели инструментов */
+.history-toolbar-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4A4A4A;
+}
+
+/* Список-контейнер */
+.history-list {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CFCFC9;
+    -fx-border-width: 1px;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+}
+
+.history-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+/* Зебра строк: заметное чередование нейтральных оттенков */
+.history-list .list-cell:filled:odd {
+    -fx-background-color: #FFFFFF;
+}
+
+.history-list .list-cell:filled:even {
+    -fx-background-color: #F0F0EC;
+}
+
+/* Наведение — тёплая подсветка строки, хорошо различимая на белом и зебре */
+.history-list .list-cell:filled:hover {
+    -fx-background-color: #F6F1E0;
+}
+
+/* Выбранная строка — нейтральный фон + левая акцентная полоска (в HistoryListCell),
+   без жирной рамки */
+.history-list .list-cell:filled:selected {
+    -fx-background-color: #EAEAE5;
+}
+
+/* Карточка строки: нижний разделитель, без собственной заливки */
+.history-card {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent #DADAD4 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* Тонкая вертикальная полоска слева: комментарий / выбранная строка (не заливка) */
+.history-accent-bar {
+    -fx-background-color: transparent;
+    -fx-background-radius: 2px;
+}
+
+.history-accent-bar-comment {
+    -fx-background-color: #C9AE6E;
+}
+
+.history-accent-bar-selected {
+    -fx-background-color: #C8A046;
+}
+
+/* Звезда избранного */
+.history-star {
+    -fx-font-size: 18px;
+}
+
+.history-star-on {
+    -fx-text-fill: #C8A046;
+}
+
+.history-star-off {
+    -fx-text-fill: #9A9A9A;
+}
+
+/* Имя базы — главный текст строки */
+.history-card-base {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1A1A1A;
+}
+
+/* Комментарий — акцентный текст под именем базы */
+.history-card-comment {
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-text-fill: #8A6A1A;
+}
+
+/* Дата последнего запуска */
+.history-card-time {
+    -fx-font-size: 12px;
+    -fx-text-fill: #666666;
+}
+
+/* Иконка «есть комментарий» слева от имени базы */
+.history-note-icon {
+    -fx-font-size: 13px;
+    -fx-text-fill: #8A6A1A;
+}
+
+/* Бейдж режима запуска: белый фон, заметная цветная граница, тёмный жирный текст */
+.mode-badge {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 9px;
+    -fx-border-radius: 9px;
+    -fx-border-width: 1px;
+}
+
+/* Конфигуратор / Обновление — серо-синий */
+.mode-badge-designer {
+    -fx-border-color: #7E96AC;
+    -fx-text-fill: #2E3F50;
+}
+
+/* Тонкий клиент — зелёный */
+.mode-badge-thin {
+    -fx-border-color: #8FAE7E;
+    -fx-text-fill: #3A5730;
+}
+
+/* Толстый клиент (Управляемое) — оливковый */
+.mode-badge-thick-managed {
+    -fx-border-color: #B3A171;
+    -fx-text-fill: #5A4A1E;
+}
+
+/* Толстый клиент (Обычное) — коричнево-серый */
+.mode-badge-thick-ordinary {
+    -fx-border-color: #AD9A7E;
+    -fx-text-fill: #4E4030;
+}
+
+/* Режим не определён — нейтральный */
+.mode-badge-none {
+    -fx-border-color: #B0B0AA;
+    -fx-text-fill: #4A4A4A;
+}
+
+/* Чипы значимых параметров — белые «пилюли» с заметной границей */
+.param-chip {
+    -fx-font-family: 'Consolas';
+    -fx-font-size: 12px;
+    -fx-text-fill: #1A1A1A;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CFCFC9;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-padding: 3 7 3 7;
+}
+
+.param-chip-password {
+    -fx-text-fill: #4A4A4A;
+}
+
+.param-chip-more {
+    -fx-text-fill: #4A4A4A;
+    -fx-background-color: #F0F0EC;
+    -fx-border-color: #CFCFC9;
+}
+
+/* Чип, отличающийся от предыдущей команды: тёплый фон + акцентная нижняя
+   линия #C8A046 (подчёркивание), а не насыщенная заливка */
+.param-chip-diff {
+    -fx-background-color: #F6F1E0;
+    -fx-border-color: #CFCFC9 #CFCFC9 #C8A046 #CFCFC9;
+    -fx-border-width: 1px 1px 2px 1px;
+    -fx-text-fill: #5A4A1E;
+    -fx-font-weight: bold;
+}
+
+/* Панель деталей под списком */
+.detail-panel {
+    -fx-background-color: #F5F5F2;
+    -fx-border-color: #CFCFC9;
+    -fx-border-width: 1px;
+    -fx-border-radius: 4px;
+    -fx-background-radius: 4px;
+    -fx-padding: 10;
+}
+
+.detail-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #1A1A1A;
+}
+
+.detail-diff-hint {
+    -fx-font-size: 12px;
+    -fx-font-weight: normal;
+    -fx-text-fill: #4A4A4A;
+}
+
+.detail-diff-hint-active {
+    -fx-font-weight: bold;
+    -fx-text-fill: #7A5C14;
+}
+
+.detail-command {
+    -fx-font-family: 'Consolas';
+    -fx-font-size: 12px;
+    -fx-text-fill: #1A1A1A;
+    -fx-border-color: #CFCFC9;
+    -fx-border-width: 1px;
+    -fx-border-radius: 3px;
+    -fx-background-radius: 3px;
+}
+
+.detail-command .content {
+    -fx-background-color: #FFFFFF;
+}
+
+/* Кнопка «Показать полностью» / «Свернуть» */
+.detail-expand-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-text-fill: #4A4A4A;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 4 2 4;
+    -fx-cursor: hand;
+}
+
+.detail-expand-button:hover {
+    -fx-text-fill: #1A1A1A;
+}

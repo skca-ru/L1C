@@ -199,6 +199,24 @@ public class HistoryManager {
     }
 
     /**
+     * Удалить команду из истории запусков платформы.
+     *
+     * <p>Вызывается из окна истории (контекстное меню «Удалить»).
+     * Формат {@code history.xml} не меняется — команда просто исчезает из узла {@code commands}.
+     *
+     * @param platform платформа (x86/x64/x86_64)
+     * @param command  полная строка команды запуска
+     */
+    public void removeCommand(String platform, String command) {
+        if (command == null || command.trim().isEmpty()) return;
+        ObservableList<CommandEntry> commands = getCommandHistoryList(platform);
+        boolean removed = commands.removeIf(entry -> entry.command.equals(command.trim()));
+        if (removed) {
+            saveHistoryToXml();
+        }
+    }
+
+    /**
      * Проверить, находится ли команда в избранном.
      */
     public boolean isFavorite(String platform, String command) {

@@ -12,6 +12,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
+import l1c.service.CommandParams.ParamChip;
 
 
 
@@ -61,6 +62,9 @@ public final class UiFactory {
 
     /** Высота кнопки «…» (как у поля адреса), px */
     private static final int ELLIPSIS_BUTTON_HEIGHT = 30;
+
+    /** Максимальная длина текста чипа параметра; более длинные значения обрезаются с «…» */
+    private static final int CHIP_MAX_CHARS = 26;
 
     /** URL стилевого файла приложения. */
     private static final String APP_CSS_URL = resolveAppCssUrl();
@@ -250,6 +254,37 @@ public final class UiFactory {
             badge.setManaged(false);
         }
         return badge;
+    }
+
+    /**
+     * Создаёт чип значимого параметра команды запуска (метка-«пилюля»).
+     *
+     * <p>Длинные значения (например, путь в {@code /Execute}) обрезаются
+     * с многоточием, а полный текст показывается в подсказке. Секретные
+     * параметры приходят уже замаскированными ({@code •••}).
+     *
+     * @param chip чип параметра
+     * @return стилизованная метка-чип; дополнительные классы
+     *         (например, подсветку отличий) навешивает вызывающий код
+     */
+    public static Label createParamChip(ParamChip chip) {
+        String text = chip.display();
+        String shown = text.length() > CHIP_MAX_CHARS
+                ? text.substring(0, CHIP_MAX_CHARS - 1) + "…"
+                : text;
+
+        Label label = new Label(shown);
+        label.getStyleClass().add("param-chip");
+        if (chip.password()) {
+            label.getStyleClass().add("param-chip-password");
+        }
+        if (shown.length() < text.length()) {
+            Tooltip tooltip = new Tooltip(text);
+            tooltip.setStyle(AppConstants.TOOLTIP_STYLE);
+            tooltip.setWrapText(true);
+            label.setTooltip(tooltip);
+        }
+        return label;
     }
 
     /**
