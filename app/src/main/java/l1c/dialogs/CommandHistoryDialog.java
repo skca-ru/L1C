@@ -45,20 +45,35 @@ public final class CommandHistoryDialog {
         HBox headerRow = new HBox(10);
         headerRow.setPadding(new Insets(5, 5, 5, 5));
         headerRow.setStyle("-fx-background-color: " + AppConstants.COLOR_HIGHLIGHT_BG + "; -fx-font-weight: bold; -fx-font-size: 12px;");
-        Label hdrBase = new Label("База");
-        hdrBase.setMinWidth(180); hdrBase.setMaxWidth(180);
+        Label hdrStar = new Label("★");
+        hdrStar.setMinWidth(16); hdrStar.setMaxWidth(16);
+        hdrStar.setAlignment(Pos.CENTER);
+        hdrStar.setTooltip(owner.createTooltip("Избранные команды: всегда первыми в списке и не удаляются автоматически"));
+        Label hdrInfo = new Label("Описание / База");
+        hdrInfo.setMinWidth(220); hdrInfo.setMaxWidth(220);
+        hdrInfo.setTooltip(owner.createTooltip("У избранной команды описание — главная информация о том, что будет запущено; под ним имя базы"));
         Label hdrMode = new Label("Режим");
         hdrMode.setMinWidth(160); hdrMode.setMaxWidth(160);
-        Label hdrCmd = new Label("Команда");
+        Label hdrCmd = new Label("Команда запуска");
         hdrCmd.setMaxWidth(500); HBox.setHgrow(hdrCmd, Priority.ALWAYS);
         Label hdrTime = new Label("Последний запуск");
         hdrTime.setMinWidth(110); hdrTime.setMaxWidth(110);
-        headerRow.getChildren().addAll(hdrBase, hdrMode, hdrCmd, hdrTime);
+        headerRow.getChildren().addAll(hdrStar, hdrInfo, hdrMode, hdrCmd, hdrTime);
 
         // ListView для отображения команд
         ListView<HistoryManager.CommandEntry> historyListView = new ListView<>(owner.getHistoryManager().getCommandHistoryList(platform));
         historyListView.setCellFactory(lv -> new HistoryListCell());
         historyListView.setPrefHeight(250);
+
+        // Кнопка добавления в избранное / удаления из избранного
+        Button favoriteButton = UiFactory.createDialogButton("В избранное");
+        favoriteButton.setTooltip(owner.createTooltip("Добавить команду в избранное или убрать из избранного (Ctrl+D)"));
+        favoriteButton.setOnAction(e -> toggleFavorite(owner, historyListView, platform, favoriteButton));
+
+        // Кнопка редактирования комментария к избранной команде
+        Button commentButton = UiFactory.createDialogButton("Комментарий…");
+        commentButton.setTooltip(owner.createTooltip("Изменить комментарий к избранной команде (F2)"));
+        commentButton.setOnAction(e -> editFavoriteComment(owner, historyListView, platform));
 
         // Кнопка копирования — второстепенная
         Button copyButton = UiFactory.createDialogButton("Копировать");
@@ -90,7 +105,7 @@ public final class CommandHistoryDialog {
         closeButton.setOnAction(e -> historyStage.close());
 
         // Панель кнопок
-        HBox buttonPanel = new HBox(10, selectButton, copyButton, closeButton);
+        HBox buttonPanel = new HBox(10, favoriteButton, commentButton, selectButton, copyButton, closeButton);
         buttonPanel.setAlignment(Pos.CENTER);
         buttonPanel.setPadding(new Insets(10, 0, 0, 0));
 
@@ -103,7 +118,7 @@ public final class CommandHistoryDialog {
         pane.setBottom(buttonPanel);
         pane.setPadding(new Insets(10));
 
-        Scene scene = new Scene(pane, 1000, 400);
+        Scene scene = new Scene(pane, 1200, 400);
         scene.setFill(Color.TRANSPARENT);
         historyStage.setScene(scene);
 
@@ -133,6 +148,23 @@ public final class CommandHistoryDialog {
                 selectButton.fire();
             }
         });
+
+        // Ctrl+D — добавить в избранное / убрать из избранного, F2 — комментарий
+        scene.addEventHandler(KeyEvent.ANY, e -> {
+            if (e.getCode() == KeyCode.D && e.isControlDown()) {
+                e.consume();
+                favoriteButton.fire();
+            } else if (e.getCode() == KeyCode.F2) {
+                e.consume();
+                commentButton.fire();
+            }
+        });
+
+        // Текст кнопки избранного зависит от выбранной команды
+        historyListView.getSelectionModel().selectedItemProperty().addListener(
+                (obs, oldItem, newItem) -> updateFavoriteButtonText(favoriteButton, newItem));
+        updateFavoriteButtonText(favoriteButton, null);
+
         historyListView.addEventHandler(KeyEvent.ANY, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
                 e.consume();
@@ -151,5 +183,62 @@ public final class CommandHistoryDialog {
         // Запрашиваем фокус на ListView после показа окна
         historyListView.setFocusTraversable(true);
         Platform.runLater(() -> historyListView.requestFocus());
+    }
+
+    /**
+     * Обновляет текст кнопки избранного в зависимости от выбранной команды.
+     */
+    private static void updateFavoriteButtonText(Button favoriteButton, HistoryManager.CommandEntry entry) {
+        boolean favorite = entry != null && entry.favorite;
+        favoriteButton.setText(favorite ? "Убрать из избранного" : "В избранное");
+        favoriteButton.setDisable(entry == null);
+    }
+
+    /**
+     * Добавляет выбранную команду в избранное или убирает её из избранного.
+     */
+    private static void toggleFavorite(RunYBase owner, ListView<HistoryManager.CommandEntry> listView,
+                                       String platform, Button favoriteButton) {
+        HistoryManager.CommandEntry selected = listView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду!");
+            return;
+        }
+        boolean newState = !selected.favorite;
+        owner.getHistoryManager().setFavorite(platform, selected.command, newState);
+        // Комментарий — главная информация об избранной команде, поэтому при добавлении
+        // в избранное сразу предлагаем его задать
+        if (newState) {
+            String comment = FavoriteCommentDialog.show(owner, selected.command, selected.comment);
+            if (comment != null) {
+                owner.getHistoryManager().setFavoriteComment(platform, selected.command, comment);
+            }
+        }
+        listView.getSelectionModel().select(selected);
+        updateFavoriteButtonText(favoriteButton, selected);
+        listView.refresh();
+    }
+
+    /**
+     * Открывает диалог редактирования комментария к выбранной команде.
+     * Комментировать можно только избранные команды.
+     */
+    private static void editFavoriteComment(RunYBase owner, ListView<HistoryManager.CommandEntry> listView,
+                                            String platform) {
+        HistoryManager.CommandEntry selected = listView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            RunYBase.showAlert(Alert.AlertType.WARNING, "Предупреждение", "Выберите команду!");
+            return;
+        }
+        if (!selected.favorite) {
+            RunYBase.showAlert(Alert.AlertType.INFORMATION, "Комментарий",
+                    "Комментарий можно задать только для избранной команды.\n"
+                            + "Сначала добавьте команду в избранное.");
+            return;
+        }
+        String comment = FavoriteCommentDialog.show(owner, selected.command, selected.comment);
+        if (comment == null) return;
+        owner.getHistoryManager().setFavoriteComment(platform, selected.command, comment);
+        listView.refresh();
     }
 }

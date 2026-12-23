@@ -424,19 +424,62 @@ public class RunYBase extends Application {
         } else {
             for (HistoryManager.CommandEntry entry : history) {
                 String cmd = entry.command;
-                Label commandLabel = new Label(cmd.length() > 120 ? cmd.substring(0, 117) + "..." : cmd);
-                commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: transparent;");
-                commandLabel.setTooltip(new Tooltip(cmd));
+                boolean favorite = entry.favorite;
+                String comment = entry.comment != null ? entry.comment.trim() : "";
+                String truncated = cmd.length() > 120 ? cmd.substring(0, 117) + "..." : cmd;
 
                 final String fullCommand = cmd;
-                commandLabel.setOnMouseEntered(e -> commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: #E8E0D0;"));
-                commandLabel.setOnMouseExited(e -> commandLabel.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5; -fx-background-color: transparent;"));
-                commandLabel.setOnMouseClicked(e -> {
-                    textArea.setText(fullCommand);
-                    popup.hide();
-                });
+                if (favorite) {
+                    // У избранных первой идёт главная информация — комментарий,
+                    // сама команда показывается ниже мелким шрифтом
+                    Label commentLabel = new Label(comment.isEmpty()
+                            ? "Добавьте комментарий (F2) — по нему проще найти команду"
+                            : comment);
+                    commentLabel.setWrapText(true);
+                    commentLabel.setMaxWidth(760);
 
-                popupContent.getChildren().add(commandLabel);
+                    Label commandLabel = new Label("★ " + truncated);
+                    commandLabel.setWrapText(true);
+                    commandLabel.setMaxWidth(760);
+
+                    VBox row = new VBox(2, commentLabel, commandLabel);
+                    String normalStyle = "-fx-padding: 4 6 4 6; -fx-cursor: hand; -fx-background-color: "
+                            + AppConstants.COLOR_HIGHLIGHT_BG + ";";
+                    String hoverStyle = "-fx-padding: 4 6 4 6; -fx-cursor: hand; -fx-background-color: #E8E0D0;";
+                    String commentStyle = comment.isEmpty()
+                            ? "-fx-font-size: 12px; -fx-font-style: italic; -fx-text-fill: #A08A50;"
+                            : "-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #5A4300;";
+                    String commandStyle = "-fx-font-family: 'Consolas'; -fx-font-size: 11px; -fx-text-fill: #8A8A8A;";
+
+                    row.setStyle(normalStyle);
+                    commentLabel.setStyle(commentStyle);
+                    commandLabel.setStyle(commandStyle);
+                    Tooltip.install(row, new Tooltip(cmd));
+
+                    row.setOnMouseEntered(e -> row.setStyle(hoverStyle));
+                    row.setOnMouseExited(e -> row.setStyle(normalStyle));
+                    row.setOnMouseClicked(e -> {
+                        textArea.setText(fullCommand);
+                        popup.hide();
+                    });
+
+                    popupContent.getChildren().add(row);
+                } else {
+                    Label commandLabel = new Label(truncated);
+                    String baseStyle = "-fx-font-family: 'Consolas'; -fx-font-size: 14px; -fx-cursor: hand; -fx-padding: 3 5 3 5;";
+                    String normalBg = "-fx-background-color: transparent;";
+                    commandLabel.setStyle(baseStyle + normalBg);
+                    commandLabel.setTooltip(new Tooltip(cmd));
+
+                    commandLabel.setOnMouseEntered(e -> commandLabel.setStyle(baseStyle + "-fx-background-color: #E8E0D0;"));
+                    commandLabel.setOnMouseExited(e -> commandLabel.setStyle(baseStyle + normalBg));
+                    commandLabel.setOnMouseClicked(e -> {
+                        textArea.setText(fullCommand);
+                        popup.hide();
+                    });
+
+                    popupContent.getChildren().add(commandLabel);
+                }
             }
         }
 
