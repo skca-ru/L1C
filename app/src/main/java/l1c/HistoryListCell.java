@@ -6,20 +6,26 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.function.Consumer;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.DoubleBinding;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
  * Клетка ListView для отображения команды истории с временем последнего использования и режимом запуска.
+ *
+ * <p>Звёздочка в первой колонке — переключатель избранного: клик по ней закрепляет
+ * команду или убирает из избранного, поэтому отдельной кнопки в панели диалога нет.
  */
 public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry> {
     private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd.MM.yyyy в HH:mm");
@@ -43,8 +49,17 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
     /** Цвет текста комментария избранной команды — главный текст строки */
     private static final String FAVORITE_COMMENT_FG = "#5A4300";
 
+    /** Цвет контурной звёздочки у обычной (не закреплённой) команды */
+    private static final String STAR_FG = "#B4B4B4";
+
     /** Подсказка вместо пустого комментария у избранной команды */
     private static final String NO_COMMENT_PLACEHOLDER = "Добавьте комментарий (F2) — по нему проще найти команду";
+
+    /** Подсказка на звёздочке избранной команды */
+    private static final String STAR_TOOLTIP_ON = "Открепить команду (Ctrl+D)";
+
+    /** Подсказка на звёздочке обычной команды */
+    private static final String STAR_TOOLTIP_OFF = "Закрепить команду — она всегда будет первой и не удалится из истории (Ctrl+D)";
 
     // @formatter:off
     private final HBox container      = new HBox(10);
@@ -60,10 +75,30 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
 
     private final SimpleDoubleProperty commandMaxWidth = new SimpleDoubleProperty(500);
 
-    public HistoryListCell() {
+    /** Действие по клику на звёздочку: закрепить/открепить команду строки */
+    private final Consumer<HistoryManager.CommandEntry> favoriteToggle;
+
+    private final Tooltip starTooltip = new Tooltip();
+
+    public HistoryListCell(Consumer<HistoryManager.CommandEntry> favoriteToggle) {
+        this.favoriteToggle = favoriteToggle;
+
         starLabel.setMinWidth(STAR_COLUMN_WIDTH);
         starLabel.setMaxWidth(STAR_COLUMN_WIDTH);
         starLabel.setAlignment(Pos.CENTER);
+        // Звёздочка — переключатель избранного: курсор-рука и подсказка намёкают на кликабельность
+        starLabel.setCursor(Cursor.HAND);
+        starTooltip.setStyle(AppConstants.TOOLTIP_STYLE);
+        starTooltip.setWrapText(true);
+        Tooltip.install(starLabel, starTooltip);
+        starLabel.setOnMouseClicked(e -> {
+            HistoryManager.CommandEntry item = getItem();
+            if (item != null && favoriteToggle != null) {
+                // Событие гасим, иначе ListView обработает клик как выбор строки
+                e.consume();
+                favoriteToggle.accept(item);
+            }
+        });
 
         // Общая первая колонка: у избранной команды сверху описание (главная информация),
         // под ним имя базы; у обычной команды — только имя базы.
@@ -116,10 +151,13 @@ public final class HistoryListCell extends ListCell<HistoryManager.CommandEntry>
         modeLabel.setText(item.runMode != null && !item.runMode.isEmpty() ? item.runMode : "—");
         timeLabel.setText(item.lastUsed > 0 ? formatLastUsed(item.lastUsed) : "—");
 
-        // Избранная команда помечается звёздочкой, её строка выделяется фоном
+        // Избранная команда помечается закрашенной звёздочкой, её строка выделяется фоном.
+        // У обычной команды — контурная звёздочка: по ней видно, что строку можно закрепить
         boolean favorite = item.favorite;
-        starLabel.setText(favorite ? "★" : "");
-        starLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: " + AppConstants.COLOR_ACCENT + ";");
+        starLabel.setText(favorite ? "★" : "☆");
+        starTooltip.setText(favorite ? STAR_TOOLTIP_ON : STAR_TOOLTIP_OFF);
+        starLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: "
+                + (favorite ? AppConstants.COLOR_ACCENT : STAR_FG) + ";");
 
         // У избранной команды описание — главная информация: оно показывается первым,
         // крупным шрифтом, а имя базы — второй строкой. У обычной команды только имя базы.
